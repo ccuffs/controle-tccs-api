@@ -6,24 +6,16 @@ import { Permissoes } from "../permissoes/permissoes.enum";
 import { PermissoesService } from "../permissoes/permissoes.service";
 import { AtualizarDicenteDto } from "./dto/atualizar-dicente.dto";
 import { CriarDicenteDto } from "./dto/criar-dicente.dto";
+import { CriarOrientacaoDicenteDto } from "./dto/criar-orientacao-dicente.dto";
 import { DicentesRepository, FiltrosTcc } from "./dicentes.repository";
 import { DicenteExtraidoPdf, PdfDicentesService } from "./pdf-dicentes.service";
 import {
-	avisoSemUsuario,
 	ProvisionamentoUsuarioService,
-	ResultadoIdUffs,
+	RespostaUsuario,
+	respostaUsuario,
 } from "../usuarios/provisionamento-usuario.service";
 
-/** Resposta de criação/edição: ID UFFS vinculado e, se ficou sem usuário, o aviso. */
-export interface ResultadoUsuarioDicente {
-	id_usuario: string | null;
-	aviso?: string;
-}
-
-const respostaUsuario = (r: ResultadoIdUffs): ResultadoUsuarioDicente => ({
-	id_usuario: r.id,
-	aviso: r.id ? undefined : avisoSemUsuario(r.motivo),
-});
+export type ResultadoUsuarioDicente = RespostaUsuario;
 
 export interface OrientacaoDataPdf {
 	ano: number;
@@ -104,12 +96,14 @@ export class DicentesService {
 		return respostaUsuario(resultado);
 	}
 
-	/** Discente ainda sem usuário: usa o ID informado ou tenta obtê-lo de novo (e-mail/LDAP). */
+	/**
+	 * Completa o usuário na edição: sem usuário, usa o ID informado ou tenta obtê-lo de novo
+	 * (e-mail/LDAP); com usuário ainda não confirmado, troca pelo ID informado ou o confirma no LDAP.
+	 */
 	private async completarUsuario(matricula: string, idUsuario?: string, idCurso?: number): Promise<ResultadoUsuarioDicente> {
 		const resultado = await this.sequelize.transaction(async (transaction) => {
 			const dicente = await this.dicenteModel.findByPk(matricula, { transaction });
 			if (!dicente) return null;
-			if (dicente.id_usuario) return { id: dicente.id_usuario, motivo: "existente" } as ResultadoIdUffs;
 			return this.provisionamento.garantirAcessoDiscente(
 				dicente,
 				Permissoes.GRUPOS.ESTUDANTE,
@@ -180,6 +174,26 @@ export class DicentesService {
 
 	deletarDicente(matricula: string): Promise<boolean> {
 		return this.dicentesRepository.deletarDicente(matricula);
+	}
+
+	/**
+	 * Cria o TCC do período/fase e a orientação de um discente já cadastrado, reaproveitando
+	 * a regra da importação por PDF (TCC II reaproveita o TCC I; orientador principal).
+	 */
+	async criarOrientacao(matricula: string, dados: CriarOrientacaoDicenteDto): Promise<ResultadoInsercaoDetalhe> {
+		const dicente = await this.dicenteModel.findByPk(matricula);
+		if (!dicente) {
+			throw new HttpException({ message: "Dicente não encontrado" }, 404);
+		}
+		const resultado = await this.inserirMultiplosDicentesComOrientacao(
+			[{ matricula: Number(dicente.matricula), nome: dicente.nome, email: dicente.email }],
+			{ ...dados, orientador: true },
+		);
+		const detalhe = resultado.detalhes[resultado.detalhes.length - 1];
+		if (resultado.erros > 0) {
+			throw new HttpException({ message: `Não foi possível criar a orientação: ${detalhe?.erro ?? "erro desconhecido"}` }, 400);
+		}
+		return detalhe;
 	}
 
 	processarPDFDicentes(caminhoArquivo: string): Promise<DicenteExtraidoPdf[]> {

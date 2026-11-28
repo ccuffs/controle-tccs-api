@@ -106,6 +106,7 @@ export class AuthService implements OnModuleInit {
 			// "Docente não encontrado para este usuário" para docentes (ex.:
 			// membros de banca) cujo id_usuario nunca foi preenchido manualmente.
 			await this.authRepository.vincularDocenteAoUsuario(dadosLdap.email, dadosLdap.id);
+			await this.authRepository.confirmarUsuario(dadosLdap.id);
 
 			return this.montarRespostaLogin(usuario);
 		}

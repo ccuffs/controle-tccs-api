@@ -47,4 +47,13 @@ export class AuthRepository {
 			// Silencioso: não bloqueia o login se a vinculação falhar.
 		}
 	}
+
+	/** Login via LDAP comprova o ID UFFS: confirma um usuário criado sem confirmação. */
+	async confirmarUsuario(idUsuario: string): Promise<void> {
+		try {
+			await this.usuarioModel.update({ id_confirmado: true }, { where: { id: idUsuario, id_confirmado: false } });
+		} catch {
+			// Silencioso: não bloqueia o login.
+		}
+	}
 }

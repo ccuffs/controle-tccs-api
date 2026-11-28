@@ -8,7 +8,11 @@ import {
 	DocenteEntity,
 	OrientacaoEntity,
 	TrabalhoConclusaoEntity,
+	UsuarioEntity,
 } from "../database/entities";
+
+/** Só `id_confirmado`: o cadastro marca IDs UFFS ainda não confirmados no LDAP. */
+const INCLUDE_USUARIO = { model: UsuarioEntity, attributes: ["id_confirmado"], required: false };
 
 export interface FiltrosTcc {
 	ano?: string | number;
@@ -29,7 +33,7 @@ export class DicentesRepository {
 	) {}
 
 	async obterTodosDicentes(): Promise<DicenteEntity[]> {
-		return this.dicenteModel.findAll({ order: [["nome", "ASC"]] });
+		return this.dicenteModel.findAll({ include: [INCLUDE_USUARIO], order: [["nome", "ASC"]] });
 	}
 
 	async obterDicentesComFiltrosTcc(filtros: FiltrosTcc): Promise<DicenteEntity[]> {
@@ -51,6 +55,7 @@ export class DicentesRepository {
 					required: true,
 					include: [{ model: CursoEntity, attributes: ["id", "nome", "codigo"] }],
 				},
+				INCLUDE_USUARIO,
 			],
 			order: [["nome", "ASC"]],
 		});

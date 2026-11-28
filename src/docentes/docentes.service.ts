@@ -5,24 +5,15 @@ import { BancaCursoEntity, DocenteEntity, OrientadorCursoEntity } from "../datab
 import { Permissoes } from "../permissoes/permissoes.enum";
 import { PermissoesService } from "../permissoes/permissoes.service";
 import {
-	avisoSemUsuario,
 	ProvisionamentoUsuarioService,
-	ResultadoIdUffs,
+	RespostaUsuario,
+	respostaUsuario,
 } from "../usuarios/provisionamento-usuario.service";
 import { AtualizarDocenteDto } from "./dto/atualizar-docente.dto";
 import { CriarDocenteDto } from "./dto/criar-docente.dto";
 import { DocentesRepository } from "./docentes.repository";
 
-/** Resposta de criação/edição: ID UFFS vinculado e, se ficou sem usuário, o aviso. */
-export interface ResultadoUsuarioDocente {
-	id_usuario: string | null;
-	aviso?: string;
-}
-
-const respostaUsuario = (r: ResultadoIdUffs): ResultadoUsuarioDocente => ({
-	id_usuario: r.id,
-	aviso: r.id ? undefined : avisoSemUsuario(r.motivo),
-});
+export type ResultadoUsuarioDocente = RespostaUsuario;
 
 @Injectable()
 export class DocentesService {
@@ -133,15 +124,15 @@ export class DocentesService {
 	}
 
 	/**
-	 * Docente interno ainda sem usuário: usa o ID informado ou tenta obtê-lo de novo
-	 * (e-mail/LDAP), com os grupos dos papéis que já tem (orientador → ORIENTADOR,
+	 * Completa o usuário do docente interno na edição: sem usuário, usa o ID informado ou
+	 * tenta obtê-lo de novo (e-mail/LDAP); com usuário não confirmado, troca pelo ID
+	 * informado ou o confirma no LDAP. Grupos dos papéis que já tem (orientador → ORIENTADOR,
 	 * banca → BANCA) e os cursos desses vínculos.
 	 */
 	private async completarUsuario(codigo: string, idUsuario?: string): Promise<ResultadoUsuarioDocente> {
 		return this.sequelize.transaction(async (transaction) => {
 			const docente = await this.docenteModel.findByPk(codigo, { transaction });
 			if (!docente || docente.externo) return { id_usuario: docente?.id_usuario ?? null };
-			if (docente.id_usuario) return { id_usuario: docente.id_usuario };
 
 			const [orientador, banca] = await Promise.all([
 				this.orientadorCursoModel.findAll({ where: { codigo_docente: codigo }, transaction }),

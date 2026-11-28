@@ -24,7 +24,7 @@ export class UsuariosController {
 		@Query("tipo") tipo?: string,
 	) {
 		const tipoPessoa: TipoPessoa = tipo === "docente" ? "docente" : "discente";
-		const { id, motivo } = await this.provisionamento.resolverIdUffs({ email, nome, tipo: tipoPessoa });
-		return { id_usuario: id, motivo };
+		const { id, motivo, confirmado } = await this.provisionamento.resolverIdUffs({ email, nome, tipo: tipoPessoa });
+		return { id_usuario: id, motivo, confirmado };
 	}
 }

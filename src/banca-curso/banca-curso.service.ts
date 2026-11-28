@@ -3,7 +3,7 @@ import { InjectConnection, InjectModel } from "@nestjs/sequelize";
 import { Op, Sequelize } from "sequelize";
 import { BancaCursoEntity, CursoEntity, DocenteEntity, UsuarioEntity, UsuarioGrupoEntity } from "../database/entities";
 import { Permissoes } from "../permissoes/permissoes.enum";
-import { avisoSemUsuario, ProvisionamentoUsuarioService } from "../usuarios/provisionamento-usuario.service";
+import { ProvisionamentoUsuarioService, RespostaUsuario, respostaUsuario } from "../usuarios/provisionamento-usuario.service";
 import { BancaCursoRepository } from "./banca-curso.repository";
 import { CriarBancaCursoDto } from "./dto/criar-banca-curso.dto";
 
@@ -40,7 +40,7 @@ export class BancaCursoService {
 	 * com o grupo BANCA e o curso. Sem ID UFFS (LDAP indisponível etc.), o vínculo é feito
 	 * e a resposta traz o aviso.
 	 */
-	async criarVinculo(dados: CriarBancaCursoDto): Promise<{ id_usuario: string | null; aviso?: string }> {
+	async criarVinculo(dados: CriarBancaCursoDto): Promise<RespostaUsuario> {
 		return this.sequelize.transaction(async (transaction) => {
 			const docente = await this.docenteModel.findByPk(dados.codigo_docente, { transaction });
 			if (!docente) {
@@ -62,7 +62,7 @@ export class BancaCursoService {
 				dados.id_curso,
 				transaction,
 			);
-			return { id_usuario: resultado.id, aviso: resultado.id ? undefined : avisoSemUsuario(resultado.motivo) };
+			return respostaUsuario(resultado);
 		});
 	}
 

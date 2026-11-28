@@ -6,7 +6,7 @@ import { OrientadorCursoEntity } from "../database/entities";
 import { Permissoes } from "../permissoes/permissoes.enum";
 import { CriarOrientadorDto } from "./dto/criar-orientador.dto";
 import { OrientadoresRepository } from "./orientadores.repository";
-import { avisoSemUsuario, ProvisionamentoUsuarioService } from "../usuarios/provisionamento-usuario.service";
+import { ProvisionamentoUsuarioService, RespostaUsuario, respostaUsuario } from "../usuarios/provisionamento-usuario.service";
 
 @Injectable()
 export class OrientadoresService {
@@ -35,7 +35,7 @@ export class OrientadoresService {
 	 * Se o docente ainda não tem usuário, obtém o ID UFFS (e-mail institucional/LDAP) e o
 	 * cria; sem ID, o vínculo é feito e a resposta traz o aviso.
 	 */
-	async criarOrientacao(dados: CriarOrientadorDto): Promise<{ id_usuario: string | null; aviso?: string }> {
+	async criarOrientacao(dados: CriarOrientadorDto): Promise<RespostaUsuario> {
 		return this.sequelize.transaction(async (transaction) => {
 			const repo = this.orientadoresRepository;
 			const docente = await repo.buscarDocente(dados.codigo_docente, transaction);
@@ -54,7 +54,7 @@ export class OrientadoresService {
 				dados.id_curso,
 				transaction,
 			);
-			return { id_usuario: resultado.id, aviso: resultado.id ? undefined : avisoSemUsuario(resultado.motivo) };
+			return respostaUsuario(resultado);
 		});
 	}
 

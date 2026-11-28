@@ -26,6 +26,7 @@ import { Permissoes } from "../permissoes/permissoes.enum";
 import { PermissoesService } from "../permissoes/permissoes.service";
 import { AtualizarDicenteDto } from "./dto/atualizar-dicente.dto";
 import { CriarDicenteDto } from "./dto/criar-dicente.dto";
+import { CriarOrientacaoDicenteDto } from "./dto/criar-orientacao-dicente.dto";
 import { DicentesService, OrientacaoDataPdf } from "./dicentes.service";
 import { FiltrosTcc } from "./dicentes.repository";
 import { EscopoCurso } from "../common/escopo-curso/escopo-curso";
@@ -79,6 +80,19 @@ export class DicentesController {
 	async criaDicente(@Body("formData") formData: CriarDicenteDto) {
 		const usuario = await this.dicentesService.criarDicente(formData);
 		return { message: "Dicente criado com sucesso", ...usuario };
+	}
+
+	/** TCC do período + orientação para um discente recém-cadastrado (drawer de Discentes). */
+	@Post(":matricula/orientacao")
+	@HttpCode(200)
+	@UseGuards(JwtAuthGuard, PermissoesGuard)
+	@RequerPermissao(Permissoes.DICENTE.CRIAR)
+	async criaOrientacao(
+		@Param("matricula") matricula: string,
+		@Body("formData") formData: CriarOrientacaoDicenteDto,
+	) {
+		const detalhe = await this.dicentesService.criarOrientacao(matricula, formData);
+		return { message: "Orientação criada com sucesso", status: detalhe?.status };
 	}
 
 	@Put(":matricula")
