@@ -47,7 +47,7 @@ export class OrientadoresController {
 	@HttpCode(200)
 	@RequerPermissao(Permissoes.ORIENTACAO.CRIAR)
 	async criaOrientacao(@Body("formData") formData: CriarOrientadorDto) {
-		await this.orientadoresService.criarOrientacao(formData);
+		return this.orientadoresService.criarOrientacao(formData);
 	}
 
 	@Delete(":id_curso/:codigo_docente")

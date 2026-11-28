@@ -74,8 +74,8 @@ export class DicentesController {
 	@UseGuards(JwtAuthGuard, PermissoesGuard)
 	@RequerPermissao(Permissoes.DICENTE.CRIAR)
 	async criaDicente(@Body("formData") formData: CriarDicenteDto) {
-		await this.dicentesService.criarDicente(formData);
-		return { message: "Dicente criado com sucesso" };
+		const usuario = await this.dicentesService.criarDicente(formData);
+		return { message: "Dicente criado com sucesso", ...usuario };
 	}
 
 	@Put(":matricula")
@@ -85,8 +85,8 @@ export class DicentesController {
 		@UsuarioAtual() usuario: UsuarioEntity,
 		@Body("formData") formData: AtualizarDicenteDto,
 	) {
-		await this.dicentesService.atualizarDicente(usuario.id as string, matricula, formData);
-		return { message: "Dicente atualizado com sucesso" };
+		const resultado = await this.dicentesService.atualizarDicente(usuario.id as string, matricula, formData);
+		return { message: "Dicente atualizado com sucesso", ...(resultado ?? {}) };
 	}
 
 	@Delete(":matricula")

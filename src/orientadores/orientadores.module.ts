@@ -11,6 +11,7 @@ import {
 } from "../database/entities";
 import { AnoSemestreModule } from "../ano-semestre/ano-semestre.module";
 import { PermissoesModule } from "../permissoes/permissoes.module";
+import { UsuariosModule } from "../usuarios/usuarios.module";
 import { OrientadoresController } from "./orientadores.controller";
 import { OrientadoresRepository } from "./orientadores.repository";
 import { OrientadoresService } from "./orientadores.service";
@@ -28,6 +29,7 @@ import { OrientadoresService } from "./orientadores.service";
 		]),
 		AnoSemestreModule,
 		PermissoesModule,
+		UsuariosModule,
 	],
 	controllers: [OrientadoresController],
 	providers: [OrientadoresRepository, OrientadoresService],

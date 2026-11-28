@@ -7,7 +7,6 @@ import {
 	OrientacaoEntity,
 	OrientadorCursoEntity,
 	TrabalhoConclusaoEntity,
-	UsuarioCursoEntity,
 	UsuarioEntity,
 	UsuarioGrupoEntity,
 } from "../database/entities";
@@ -23,8 +22,6 @@ export class OrientadoresRepository {
 		private readonly usuarioModel: typeof UsuarioEntity,
 		@InjectModel(UsuarioGrupoEntity)
 		private readonly usuarioGrupoModel: typeof UsuarioGrupoEntity,
-		@InjectModel(UsuarioCursoEntity)
-		private readonly usuarioCursoModel: typeof UsuarioCursoEntity,
 		@InjectModel(OrientacaoEntity)
 		private readonly orientacaoModel: typeof OrientacaoEntity,
 	) {}
@@ -83,30 +80,9 @@ export class OrientadoresRepository {
 		return this.usuarioModel.findOne({ where: { email: docente.email }, transaction });
 	}
 
-	async criarUsuario(dados: { id: string; nome: string | null; email: string | null }, transaction: Transaction): Promise<UsuarioEntity> {
-		return this.usuarioModel.create(dados, { transaction });
-	}
 
-	async vincularDocenteAoUsuario(docente: DocenteEntity, idUsuario: string, transaction: Transaction): Promise<void> {
-		if (docente.id_usuario) return;
-		await docente.update({ id_usuario: idUsuario }, { transaction });
-	}
 
-	async garantirGrupo(idUsuario: string, idGrupo: number, transaction: Transaction): Promise<void> {
-		await this.usuarioGrupoModel.findOrCreate({
-			where: { id_usuario: idUsuario, id_grupo: idGrupo },
-			defaults: { id_usuario: idUsuario, id_grupo: idGrupo },
-			transaction,
-		});
-	}
 
-	async garantirCurso(idUsuario: string, idCurso: number, transaction: Transaction): Promise<void> {
-		await this.usuarioCursoModel.findOrCreate({
-			where: { id_usuario: idUsuario, id_curso: idCurso },
-			defaults: { id_usuario: idUsuario, id_curso: idCurso },
-			transaction,
-		});
-	}
 
 	async deletarOrientacao(idCurso: number, codigoDocente: string, transaction: Transaction): Promise<boolean> {
 		const deleted = await this.orientadorCursoModel.destroy({

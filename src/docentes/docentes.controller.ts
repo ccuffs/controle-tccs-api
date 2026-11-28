@@ -41,18 +41,19 @@ export class DocentesController {
 	@UseGuards(JwtAuthGuard, PermissoesGuard)
 	@RequerPermissao(Permissoes.DOCENTE.CRIAR)
 	async criaDocente(@Body("formData") formData: CriarDocenteDto) {
-		await this.docentesService.criarDocente(formData);
+		return this.docentesService.criarDocente(formData);
 	}
 
 	@Put()
 	@HttpCode(200)
 	@UseGuards(JwtAuthGuard)
 	async atualizaDocente(@UsuarioAtual() usuario: UsuarioEntity, @Body("formData") formData: AtualizarDocenteDto) {
-		const sucesso = await this.docentesService.atualizarDocente(usuario.id as string, formData);
+		const resultado = await this.docentesService.atualizarDocente(usuario.id as string, formData);
 
-		if (!sucesso) {
+		if (!resultado) {
 			throw new HttpException({ message: "Docente não encontrado" }, 404);
 		}
+		return resultado;
 	}
 
 	@Delete(":codigo")

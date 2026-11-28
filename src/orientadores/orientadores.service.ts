@@ -6,12 +6,14 @@ import { OrientadorCursoEntity } from "../database/entities";
 import { Permissoes } from "../permissoes/permissoes.enum";
 import { CriarOrientadorDto } from "./dto/criar-orientador.dto";
 import { OrientadoresRepository } from "./orientadores.repository";
+import { avisoSemUsuario, ProvisionamentoUsuarioService } from "../usuarios/provisionamento-usuario.service";
 
 @Injectable()
 export class OrientadoresService {
 	constructor(
 		private readonly orientadoresRepository: OrientadoresRepository,
 		private readonly anoSemestreService: AnoSemestreService,
+		private readonly provisionamento: ProvisionamentoUsuarioService,
 		@InjectConnection() private readonly sequelize: Sequelize,
 	) {}
 
@@ -30,10 +32,10 @@ export class OrientadoresService {
 	/**
 	 * Vincula o docente como orientador do curso e, na mesma transação, garante as
 	 * permissões no usuário dele: grupo ORIENTADOR e o curso em `usuario_curso`.
-	 * Se o docente ainda não tem usuário, cria um com o ID UFFS (= código do docente)
-	 * para que ele entre no sistema já com o grupo.
+	 * Se o docente ainda não tem usuário, obtém o ID UFFS (e-mail institucional/LDAP) e o
+	 * cria; sem ID, o vínculo é feito e a resposta traz o aviso.
 	 */
-	async criarOrientacao(dados: CriarOrientadorDto): Promise<OrientadorCursoEntity> {
+	async criarOrientacao(dados: CriarOrientadorDto): Promise<{ id_usuario: string | null; aviso?: string }> {
 		return this.sequelize.transaction(async (transaction) => {
 			const repo = this.orientadoresRepository;
 			const docente = await repo.buscarDocente(dados.codigo_docente, transaction);
@@ -44,17 +46,15 @@ export class OrientadoresService {
 				throw new UnprocessableEntityException({ message: "Docentes externos não podem ser orientadores" });
 			}
 
-			const orientacao = await repo.criarOrientacao(dados.id_curso, docente.codigo, transaction);
+			await repo.criarOrientacao(dados.id_curso, docente.codigo, transaction);
 
-			const usuario =
-				(await repo.buscarUsuarioDoDocente(docente, transaction)) ??
-				(await repo.criarUsuario({ id: docente.codigo, nome: docente.nome, email: docente.email }, transaction));
-
-			await repo.vincularDocenteAoUsuario(docente, usuario.id, transaction);
-			await repo.garantirGrupo(usuario.id, Permissoes.GRUPOS.ORIENTADOR, transaction);
-			await repo.garantirCurso(usuario.id, dados.id_curso, transaction);
-
-			return orientacao;
+			const resultado = await this.provisionamento.garantirAcessoDocente(
+				docente,
+				[Permissoes.GRUPOS.ORIENTADOR],
+				dados.id_curso,
+				transaction,
+			);
+			return { id_usuario: resultado.id, aviso: resultado.id ? undefined : avisoSemUsuario(resultado.motivo) };
 		});
 	}
 

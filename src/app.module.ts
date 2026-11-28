@@ -21,6 +21,7 @@ import { OrientadoresModule } from "./orientadores/orientadores.module";
 import { PermissoesModule } from "./permissoes/permissoes.module";
 import { TemasTccModule } from "./temas-tcc/temas-tcc.module";
 import { TrabalhoConclusaoModule } from "./trabalho-conclusao/trabalho-conclusao.module";
+import { UsuariosModule } from "./usuarios/usuarios.module";
 
 @Module({
 	imports: [
@@ -45,6 +46,7 @@ import { TrabalhoConclusaoModule } from "./trabalho-conclusao/trabalho-conclusao
 		DefesasModule,
 		DashboardModule,
 		DeclaracoesModule,
+		UsuariosModule,
 	],
 	controllers: [AppController],
 })
