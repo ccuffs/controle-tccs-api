@@ -1,7 +1,7 @@
 import { Injectable } from "@nestjs/common";
 import { InjectModel } from "@nestjs/sequelize";
 import { Op, Transaction } from "sequelize";
-import { CursoEntity, DicenteEntity, DocenteEntity, OrientacaoEntity, TrabalhoConclusaoEntity } from "../database/entities";
+import { ConviteEntity, CursoEntity, DicenteEntity, DocenteEntity, OrientacaoEntity, TrabalhoConclusaoEntity } from "../database/entities";
 
 export interface FiltrosOrientacoes {
 	id_tcc?: string;
@@ -32,7 +32,48 @@ export class OrientacoesRepository {
 	constructor(
 		@InjectModel(OrientacaoEntity)
 		private readonly orientacaoModel: typeof OrientacaoEntity,
+		@InjectModel(ConviteEntity)
+		private readonly conviteModel: typeof ConviteEntity,
+		@InjectModel(DocenteEntity)
+		private readonly docenteModel: typeof DocenteEntity,
 	) {}
+
+	/**
+	 * Com o orientador principal definido, nenhum convite de orientação do TCC fica pendente:
+	 * o do próprio orientador vira aceito e os dos demais docentes são encerrados (recusados com
+	 * aviso), para que ninguém aceite depois e vire coorientador sem querer.
+	 */
+	async encerrarConvitesPendentes(idTcc: number, codigoOrientador: string, transaction: Transaction | null = null): Promise<void> {
+		const agora = new Date();
+		const docente = await this.docenteModel.findOne({
+			attributes: ["nome"],
+			where: { codigo: codigoOrientador },
+			transaction: transaction ?? undefined,
+		});
+		const pendentes = { id_tcc: idTcc, orientacao: true, data_feedback: null };
+		await this.conviteModel.update(
+			{ aceito: true, data_feedback: agora, mensagem_feedback: "Orientação registrada" },
+			{ where: { ...pendentes, codigo_docente: codigoOrientador }, transaction: transaction ?? undefined },
+		);
+		await this.conviteModel.update(
+			{
+				aceito: false,
+				data_feedback: agora,
+				mensagem_feedback: `Convite encerrado: orientação definida com ${docente?.nome ?? codigoOrientador}`,
+			},
+			{ where: { ...pendentes, codigo_docente: { [Op.ne]: codigoOrientador } }, transaction: transaction ?? undefined },
+		);
+	}
+
+	/** Orientador principal do TCC (código do docente), se houver. */
+	async obterCodigoOrientador(idTcc: number, transaction: Transaction | null = null): Promise<string | null> {
+		const orientacao = await this.orientacaoModel.findOne({
+			attributes: ["codigo_docente"],
+			where: { id_tcc: idTcc, orientador: true },
+			transaction: transaction ?? undefined,
+		});
+		return orientacao?.codigo_docente ?? null;
+	}
 
 	async obterTodasOrientacoes(filtros: FiltrosOrientacoes): Promise<OrientacaoEntity[]> {
 		const { id_tcc, codigo_docente, orientador, id_curso } = filtros;
@@ -105,8 +146,12 @@ export class OrientacoesRepository {
 		return orientacao;
 	}
 
-	async atualizarOrientacao(id: number, dadosOrientacao: Partial<OrientacaoEntity>): Promise<boolean> {
-		const [linhasAfetadas] = await this.orientacaoModel.update(dadosOrientacao, { where: { id } });
+	async atualizarOrientacao(
+		id: number,
+		dadosOrientacao: Partial<OrientacaoEntity>,
+		transaction: Transaction | null = null,
+	): Promise<boolean> {
+		const [linhasAfetadas] = await this.orientacaoModel.update(dadosOrientacao, { where: { id }, transaction: transaction ?? undefined });
 		return linhasAfetadas > 0;
 	}
 

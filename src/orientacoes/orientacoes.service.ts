@@ -1,4 +1,6 @@
 import { HttpException, Injectable } from "@nestjs/common";
+import { InjectConnection } from "@nestjs/sequelize";
+import { Sequelize } from "sequelize";
 import { OrientacaoEntity } from "../database/entities";
 import { AtualizarOrientacaoDto } from "./dto/atualizar-orientacao.dto";
 import { CriarOrientacaoDto } from "./dto/criar-orientacao.dto";
@@ -6,7 +8,10 @@ import { FiltrosOrientacoes, OrientacoesRepository } from "./orientacoes.reposit
 
 @Injectable()
 export class OrientacoesService {
-	constructor(private readonly orientacoesRepository: OrientacoesRepository) {}
+	constructor(
+		private readonly orientacoesRepository: OrientacoesRepository,
+		@InjectConnection() private readonly sequelize: Sequelize,
+	) {}
 
 	obterTodasOrientacoes(filtros: FiltrosOrientacoes): Promise<OrientacaoEntity[]> {
 		return this.orientacoesRepository.obterTodasOrientacoes(filtros);
@@ -30,7 +35,14 @@ export class OrientacoesService {
 			}
 		}
 
-		return this.orientacoesRepository.criarOrientacao(dados);
+		if (!dados.orientador) return this.orientacoesRepository.criarOrientacao(dados);
+
+		// Orientador principal definido: encerra os convites de orientação pendentes do TCC.
+		return this.sequelize.transaction(async (transaction) => {
+			const orientacao = await this.orientacoesRepository.criarOrientacao(dados, transaction);
+			await this.orientacoesRepository.encerrarConvitesPendentes(dados.id_tcc, dados.codigo_docente, transaction);
+			return orientacao;
+		});
 	}
 
 	/** Porta de `atualizaOrientacao`: o legado lia `req.params.id`, mas a rota é `PUT /`
@@ -57,11 +69,25 @@ export class OrientacoesService {
 			}
 		}
 
-		const sucesso = await this.orientacoesRepository.atualizarOrientacao(dados.id, dados);
+		await this.sequelize.transaction(async (transaction) => {
+			const sucesso = await this.orientacoesRepository.atualizarOrientacao(dados.id, dados, transaction);
 
-		if (!sucesso) {
-			throw new HttpException({ message: "Orientação não encontrada" }, 404);
-		}
+			if (!sucesso) {
+				throw new HttpException({ message: "Orientação não encontrada" }, 404);
+			}
+
+			// Passou a ser o orientador principal: encerra os convites de orientação pendentes do TCC.
+			if (dados.orientador) {
+				const orientacao = await this.orientacoesRepository.obterOrientacaoPorId(dados.id);
+				if (orientacao) {
+					await this.orientacoesRepository.encerrarConvitesPendentes(
+						orientacao.id_tcc,
+						dados.codigo_docente ?? orientacao.codigo_docente,
+						transaction,
+					);
+				}
+			}
+		});
 	}
 
 	deletarOrientacao(id: number): Promise<boolean> {

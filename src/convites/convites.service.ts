@@ -52,6 +52,18 @@ export class ConvitesService {
 	/** Porta de `respondeConvite`: transação única cobrindo update do convite, criação de
 	 * orientação (se aceito e for convite de orientação) e decremento de vagas na oferta. */
 	async responderConvite(id: number, codigoDocente: string, fase: number, aceito: boolean): Promise<void> {
+		// Convite de orientação aceito depois que o TCC já tem outro orientador principal: recusa o aceite
+		// (antes virava coorientação sem ninguém perceber). Coorientação é registrada pela coordenação.
+		if (aceito) {
+			const convite = await this.convitesRepository.obterConvitePorIdEDocente(id, codigoDocente, fase);
+			if (convite?.orientacao) {
+				const orientadorAtual = await this.orientacoesRepository.obterCodigoOrientador(id);
+				if (orientadorAtual && orientadorAtual !== codigoDocente) {
+					throw new HttpException({ message: "Este TCC já tem orientador" }, 409);
+				}
+			}
+		}
+
 		const transaction = await this.sequelize.transaction();
 
 		try {
@@ -83,6 +95,8 @@ export class ConvitesService {
 						{ codigo_docente: codigoDocente, id_tcc: id, orientador: !orientadorExiste },
 						transaction,
 					);
+					// Virou o orientador principal: encerra os demais convites de orientação pendentes.
+					if (!orientadorExiste) await this.orientacoesRepository.encerrarConvitesPendentes(id, codigoDocente, transaction);
 				}
 
 				try {
