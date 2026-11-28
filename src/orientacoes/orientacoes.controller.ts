@@ -24,6 +24,7 @@ import { CriarOrientacaoDto } from "./dto/criar-orientacao.dto";
 import { FiltrosAcompanhamentoDto } from "./dto/filtros-acompanhamento.dto";
 import { FiltrosOrientacoes } from "./orientacoes.repository";
 import { OrientacoesService } from "./orientacoes.service";
+import { EscopoCurso } from "../common/escopo-curso/escopo-curso";
 
 /** Porta de src/resources/orientacoes-resource.js + src/services/orientacao-service.js. */
 @Controller("orientacoes")
@@ -42,6 +43,7 @@ export class OrientacoesController {
 	}
 
 	@Get()
+	@EscopoCurso({ tcc: ["query.id_tcc"], consultaPorCurso: true })
 	@RequerPermissao(Permissoes.ORIENTACAO.VISUALIZAR, Permissoes.ORIENTACAO.VISUALIZAR_TODAS)
 	async retornaTodasOrientacoes(@Query() query: FiltrosOrientacoes) {
 		const orientacoes = await this.orientacoesService.obterTodasOrientacoes(query);
@@ -49,6 +51,7 @@ export class OrientacoesController {
 	}
 
 	@Post()
+	@EscopoCurso({ tcc: ["body.formData.id_tcc"] })
 	@HttpCode(HttpStatus.CREATED)
 	@RequerPermissao(Permissoes.ORIENTACAO.CRIAR)
 	async criaOrientacao(@Body("formData") formData: CriarOrientacaoDto) {
@@ -57,6 +60,7 @@ export class OrientacoesController {
 	}
 
 	@Put()
+	@EscopoCurso({ orientacao: ["body.formData.id"], tcc: ["body.formData.id_tcc"] })
 	@RequerPermissao(Permissoes.ORIENTACAO.EDITAR)
 	async atualizaOrientacao(@Body("formData") formData: AtualizarOrientacaoDto) {
 		await this.orientacoesService.atualizarOrientacao(formData);
@@ -64,6 +68,7 @@ export class OrientacoesController {
 	}
 
 	@Delete(":id")
+	@EscopoCurso({ orientacao: ["params.id"] })
 	@RequerPermissao(Permissoes.ORIENTACAO.DELETAR)
 	async deletaOrientacaoPorId(@Param("id") id: string) {
 		return this.deletar(id);

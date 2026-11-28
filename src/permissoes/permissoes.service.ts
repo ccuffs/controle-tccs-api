@@ -1,6 +1,18 @@
 import { Injectable } from "@nestjs/common";
 import { InjectModel } from "@nestjs/sequelize";
-import { DicenteEntity, GrupoEntity, PermissaoEntity, TrabalhoConclusaoEntity } from "../database/entities";
+import {
+	BancaCursoEntity,
+	DicenteEntity,
+	DocenteEntity,
+	GrupoEntity,
+	OrientacaoEntity,
+	OrientadorCursoEntity,
+	PermissaoEntity,
+	TemaTccEntity,
+	TrabalhoConclusaoEntity,
+	UsuarioCursoEntity,
+} from "../database/entities";
+import { Permissoes } from "./permissoes.enum";
 import { PermissoesRepository } from "./permissoes.repository";
 
 export interface PermissaoConsolidada {
@@ -18,6 +30,12 @@ export class PermissoesService {
 		private readonly permissoesRepository: PermissoesRepository,
 		@InjectModel(DicenteEntity) private readonly dicenteModel: typeof DicenteEntity,
 		@InjectModel(TrabalhoConclusaoEntity) private readonly tccModel: typeof TrabalhoConclusaoEntity,
+		@InjectModel(DocenteEntity) private readonly docenteModel: typeof DocenteEntity,
+		@InjectModel(OrientacaoEntity) private readonly orientacaoModel: typeof OrientacaoEntity,
+		@InjectModel(UsuarioCursoEntity) private readonly usuarioCursoModel: typeof UsuarioCursoEntity,
+		@InjectModel(OrientadorCursoEntity) private readonly orientadorCursoModel: typeof OrientadorCursoEntity,
+		@InjectModel(BancaCursoEntity) private readonly bancaCursoModel: typeof BancaCursoEntity,
+		@InjectModel(TemaTccEntity) private readonly temaModel: typeof TemaTccEntity,
 	) {}
 
 	async buscarPermissoesDoUsuario(userId: string): Promise<PermissaoConsolidada[]> {
@@ -137,5 +155,101 @@ export class PermissoesService {
 			attributes: ["id"],
 		});
 		return tcc !== null;
+	}
+
+	/**
+	 * Cursos que o usuário enxerga com as permissões "ver todos": `null` para o administrador
+	 * (todos os cursos); para os demais (coordenação), só os cursos vinculados em `usuario_curso`.
+	 */
+	async cursosDoEscopo(userId: string): Promise<number[] | null> {
+		const grupos = await this.buscarGruposDoUsuario(userId).catch(() => [] as GrupoEntity[]);
+		if (grupos.some((g) => g.id === Permissoes.GRUPOS.ADMIN)) return null;
+		return this.cursosVinculados(userId);
+	}
+
+	/**
+	 * Escopo de curso da coordenação: `null` quando não há restrição (administrador, ou quem não é
+	 * coordenação); para a coordenação (PROFESSOR_CCR sem ADMIN), os cursos vinculados ao usuário.
+	 */
+	async cursosDaCoordenacao(userId: string): Promise<number[] | null> {
+		const grupos = await this.buscarGruposDoUsuario(userId).catch(() => [] as GrupoEntity[]);
+		if (grupos.some((g) => g.id === Permissoes.GRUPOS.ADMIN)) return null;
+		if (!grupos.some((g) => g.id === Permissoes.GRUPOS.PROFESSOR_CCR)) return null;
+		return this.cursosVinculados(userId);
+	}
+
+	private async cursosVinculados(userId: string): Promise<number[]> {
+		const linhas = await this.usuarioCursoModel.findAll({ attributes: ["id_curso"], where: { id_usuario: userId }, raw: true });
+		return [...new Set((linhas as unknown as { id_curso: number }[]).map((l) => Number(l.id_curso)))];
+	}
+
+	/** Código do docente vinculado ao usuário (null se não for docente). */
+	async codigoDocenteDoUsuario(userId: string): Promise<string | null> {
+		const docente = await this.docenteModel.findOne({ attributes: ["codigo"], where: { id_usuario: userId } });
+		return docente?.codigo ?? null;
+	}
+
+	/** Curso do TCC (null se não existir). */
+	async cursoDoTcc(idTcc: number): Promise<number | null> {
+		if (!Number.isInteger(idTcc)) return null;
+		const tcc = await this.tccModel.findByPk(idTcc, { attributes: ["id_curso"] });
+		return tcc ? Number(tcc.id_curso) : null;
+	}
+
+	/** Cursos em que o discente tem TCC. */
+	async cursosDoDiscente(matricula: string): Promise<number[]> {
+		const linhas = await this.tccModel.findAll({ attributes: ["id_curso"], where: { matricula }, raw: true });
+		return [...new Set((linhas as unknown as { id_curso: number }[]).map((l) => Number(l.id_curso)))];
+	}
+
+	/** Cursos em que o docente está vinculado como orientador ou banca. */
+	async cursosDoDocente(codigo: string): Promise<number[]> {
+		const [orientador, banca] = await Promise.all([
+			this.orientadorCursoModel.findAll({ attributes: ["id_curso"], where: { codigo_docente: codigo }, raw: true }),
+			this.bancaCursoModel.findAll({ attributes: ["id_curso"], where: { codigo_docente: codigo }, raw: true }),
+		]);
+		const linhas = [...orientador, ...banca] as unknown as { id_curso: number }[];
+		return [...new Set(linhas.map((l) => Number(l.id_curso)))];
+	}
+
+	/** Docente dono do tema (null se o tema não existir). */
+	async docenteDoTema(idTema: number): Promise<string | null> {
+		if (!Number.isInteger(idTema)) return null;
+		const tema = await this.temaModel.findByPk(idTema, { attributes: ["codigo_docente"] });
+		return tema?.codigo_docente ?? null;
+	}
+
+	/** TCC da orientação (null se a orientação não existir). */
+	async tccDaOrientacao(idOrientacao: number): Promise<number | null> {
+		if (!Number.isInteger(idOrientacao)) return null;
+		const orientacao = await this.orientacaoModel.findByPk(idOrientacao, { attributes: ["id_tcc"] });
+		return orientacao ? Number(orientacao.id_tcc) : null;
+	}
+
+	/**
+	 * Acesso da equipe a um TCC de outra pessoa: quem tem a permissão "ver todos" informada, dentro
+	 * dos próprios cursos (administrador: todos), ou o orientador/coorientador do TCC.
+	 */
+	async podeVerTccDaEquipe(userId: string, idTcc: number, permissaoTodos: number): Promise<boolean> {
+		if (!Number.isInteger(idTcc)) return false;
+		if (await this.usuarioTemPermissaoId(userId, permissaoTodos)) {
+			const cursos = await this.cursosDoEscopo(userId);
+			if (cursos === null) return true;
+			const tcc = await this.tccModel.findByPk(idTcc, { attributes: ["id_curso"] });
+			if (tcc && cursos.includes(Number(tcc.id_curso))) return true;
+		}
+		return this.docenteVinculadoAoTcc(userId, idTcc);
+	}
+
+	/** Indica se o usuário é docente orientador ou coorientador do TCC (consulta da jornada pelo orientador). */
+	async docenteVinculadoAoTcc(userId: string, idTcc: number): Promise<boolean> {
+		if (!Number.isInteger(idTcc)) return false;
+		const docente = await this.docenteModel.findOne({ attributes: ["codigo"], where: { id_usuario: userId } });
+		if (!docente) return false;
+		const orientacao = await this.orientacaoModel.findOne({
+			attributes: ["id"],
+			where: { id_tcc: idTcc, codigo_docente: docente.codigo },
+		});
+		return orientacao !== null;
 	}
 }

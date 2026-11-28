@@ -15,9 +15,11 @@ export interface FiltrosConvites {
 	/** "A partir de" (opção "Todos os períodos" restrita). */
 	desde_ano?: string;
 	desde_semestre?: string;
+	/** Curso do TCC (a coordenação sempre consulta o próprio curso). */
+	id_curso?: string;
 }
 
-export type FiltrosTccConvite = Pick<FiltrosConvites, "ano" | "semestre" | "matricula" | "desde_ano" | "desde_semestre">;
+export type FiltrosTccConvite = Pick<FiltrosConvites, "ano" | "semestre" | "matricula" | "desde_ano" | "desde_semestre" | "id_curso">;
 
 /** Include padrão; com filtros de TCC, só traz convites cujo TCC os atende. */
 function includeConvite(filtrosTcc: FiltrosTccConvite = {}) {
@@ -27,6 +29,8 @@ function includeConvite(filtrosTcc: FiltrosTccConvite = {}) {
 	if (filtrosTcc.ano && Number.isInteger(ano)) tccWhere.ano = ano;
 	if (filtrosTcc.semestre && Number.isInteger(semestre)) tccWhere.semestre = semestre;
 	if (filtrosTcc.matricula) tccWhere.matricula = filtrosTcc.matricula;
+	const idCurso = Number(filtrosTcc.id_curso);
+	if (filtrosTcc.id_curso && Number.isInteger(idCurso)) tccWhere.id_curso = idCurso;
 	aplicarDesde(tccWhere, periodoDesde(filtrosTcc.desde_ano, filtrosTcc.desde_semestre));
 	const filtrar = Reflect.ownKeys(tccWhere).length > 0;
 
@@ -53,7 +57,7 @@ export class ConvitesRepository {
 	) {}
 
 	async obterTodosConvites(filtros: FiltrosConvites): Promise<ConviteEntity[]> {
-		const { id_tcc, codigo_docente, aceito, ano, semestre, matricula, desde_ano, desde_semestre } = filtros;
+		const { id_tcc, codigo_docente, aceito, ano, semestre, matricula, desde_ano, desde_semestre, id_curso } = filtros;
 		const whereClause: Record<string, unknown> = {};
 
 		if (id_tcc) whereClause.id_tcc = parseInt(id_tcc, 10);
@@ -62,7 +66,7 @@ export class ConvitesRepository {
 
 		return this.conviteModel.findAll({
 			where: whereClause,
-			include: includeConvite({ ano, semestre, matricula, desde_ano, desde_semestre }),
+			include: includeConvite({ ano, semestre, matricula, desde_ano, desde_semestre, id_curso }),
 			order: [["data_envio", "DESC"]],
 		});
 	}

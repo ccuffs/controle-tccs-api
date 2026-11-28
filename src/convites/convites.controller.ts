@@ -24,6 +24,7 @@ import { PermissoesService } from "../permissoes/permissoes.service";
 import { ConvitesService } from "./convites.service";
 import { FiltrosConvites } from "./convites.repository";
 import { CriarConviteDto } from "./dto/criar-convite.dto";
+import { EscopoCurso } from "../common/escopo-curso/escopo-curso";
 
 /** Porta de src/resources/convite-resource.js + src/services/convite-service.js. */
 @Controller("convites")
@@ -35,6 +36,7 @@ export class ConvitesController {
 	) {}
 
 	@Get()
+	@EscopoCurso({ tcc: ["query.id_tcc"], consultaPorCurso: true })
 	@RequerPermissao(Permissoes.CONVITE.VISUALIZAR, Permissoes.CONVITE.VISUALIZAR_TODOS)
 	async retornaTodosConvites(@Query() query: FiltrosConvites, @UsuarioAtual() usuario: UsuarioEntity) {
 		const temPermissaoTotal = await this.permissoesService.usuarioTemPermissaoId(
@@ -42,7 +44,13 @@ export class ConvitesController {
 			Permissoes.CONVITE.VISUALIZAR_TODOS,
 		);
 
-		if (!temPermissaoTotal) {
+		// Convites de um TCC: a equipe só vê os dos próprios cursos (administrador, todos) ou dos próprios orientandos.
+		const equipeLiberada =
+			temPermissaoTotal &&
+			(!query.id_tcc ||
+				(await this.permissoesService.podeVerTccDaEquipe(usuario.id as string, Number(query.id_tcc), Permissoes.CONVITE.VISUALIZAR_TODOS)));
+
+		if (!equipeLiberada) {
 			// Restringe aos convites dos TCCs do próprio discente
 			const matricula = await this.permissoesService.buscarMatriculaDoUsuario(usuario.id as string);
 			if (query.id_tcc) {
@@ -66,6 +74,7 @@ export class ConvitesController {
 	}
 
 	@Post()
+	@EscopoCurso({ tcc: ["body.formData.id_tcc"] })
 	@HttpCode(HttpStatus.CREATED)
 	@RequerPermissao(Permissoes.CONVITE.CRIAR)
 	async criaConvite(@Body("formData") formData: CriarConviteDto, @UsuarioAtual() usuario: UsuarioEntity) {
@@ -92,6 +101,7 @@ export class ConvitesController {
 
 	/** Responder convite: apenas professores (BANCA, ORIENTADOR, PROFESSOR, PROFESSOR_CCR, ADMIN). */
 	@Put(":id/:codigo_docente/:fase")
+	@EscopoCurso({ tcc: ["params.id"], proprioDocente: ["params.codigo_docente"] })
 	@UseGuards(GruposGuard)
 	@RequerGrupo(
 		Permissoes.GRUPOS.BANCA,
@@ -112,6 +122,7 @@ export class ConvitesController {
 	}
 
 	@Delete(":id/:codigo_docente/:fase")
+	@EscopoCurso({ tcc: ["params.id"] })
 	@HttpCode(200)
 	@RequerPermissao(Permissoes.CONVITE.DELETAR)
 	async deletaConvite(
@@ -145,6 +156,7 @@ export class ConvitesController {
 	}
 
 	@Get("docente/:codigo")
+	@EscopoCurso({ proprioUsuario: ["params.codigo"], consultaPorCurso: true })
 	@RequerPermissao(Permissoes.CONVITE.VISUALIZAR, Permissoes.CONVITE.VISUALIZAR_TODOS)
 	async retornaConvitesDocente(
 		@Param("codigo") codigo: string,
@@ -152,12 +164,14 @@ export class ConvitesController {
 		@Query("semestre") semestre?: string,
 		@Query("desde_ano") desdeAno?: string,
 		@Query("desde_semestre") desdeSemestre?: string,
+		@Query("id_curso") idCurso?: string,
 	) {
 		const convites = await this.convitesService.obterConvitesDocente(codigo, {
 			ano,
 			semestre,
 			desde_ano: desdeAno,
 			desde_semestre: desdeSemestre,
+			id_curso: idCurso,
 		});
 		return { convites };
 	}

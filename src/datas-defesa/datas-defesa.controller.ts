@@ -20,6 +20,7 @@ import { AtualizarDataDefesaDto } from "./dto/atualizar-data-defesa.dto";
 import { CriarDataDefesaDto } from "./dto/criar-data-defesa.dto";
 import { FiltrosDatasDefesa } from "./datas-defesa.repository";
 import { DatasDefesaService } from "./datas-defesa.service";
+import { EscopoCurso } from "../common/escopo-curso/escopo-curso";
 
 /** Porta de src/resources/datas-defesa-resource.js + src/services/datas-defesa-service.js. */
 @Controller("datas-defesa")
@@ -28,6 +29,7 @@ export class DatasDefesaController {
 	constructor(private readonly datasDefesaService: DatasDefesaService) {}
 
 	@Get()
+	@EscopoCurso({ consultaPorCurso: true })
 	@RequerPermissao(Permissoes.OFERTA_TCC.VISUALIZAR, Permissoes.OFERTA_TCC.VISUALIZAR_TODAS)
 	async retornaTodasDatasDefesa(@Query() query: FiltrosDatasDefesa) {
 		const datasDefesa = await this.datasDefesaService.obterTodasDatasDefesa(query);
@@ -35,6 +37,7 @@ export class DatasDefesaController {
 	}
 
 	@Get(":ano/:semestre/:id_curso/:fase")
+	@EscopoCurso({ curso: ["params.id_curso"] })
 	@RequerPermissao(Permissoes.OFERTA_TCC.VISUALIZAR, Permissoes.OFERTA_TCC.VISUALIZAR_TODAS)
 	async retornaDatasDefesaPorOferta(
 		@Param("ano") ano: string,
@@ -52,6 +55,7 @@ export class DatasDefesaController {
 	}
 
 	@Post()
+	@EscopoCurso({ curso: ["body.id_curso"] })
 	@HttpCode(HttpStatus.CREATED)
 	@RequerPermissao(Permissoes.OFERTA_TCC.CRIAR, Permissoes.OFERTA_TCC.EDITAR)
 	async criaDataDefesa(@Body() dadosDataDefesa: CriarDataDefesaDto) {
@@ -67,6 +71,7 @@ export class DatasDefesaController {
 	}
 
 	@Put(":ano/:semestre/:id_curso/:fase")
+	@EscopoCurso({ curso: ["params.id_curso"] })
 	@RequerPermissao(Permissoes.OFERTA_TCC.EDITAR)
 	async atualizaDataDefesa(
 		@Param("ano") ano: string,
@@ -92,6 +97,7 @@ export class DatasDefesaController {
 	}
 
 	@Delete(":ano/:semestre/:id_curso/:fase")
+	@EscopoCurso({ curso: ["params.id_curso"] })
 	@RequerPermissao(Permissoes.OFERTA_TCC.DELETAR)
 	async deletaDataDefesa(
 		@Param("ano") ano: string,

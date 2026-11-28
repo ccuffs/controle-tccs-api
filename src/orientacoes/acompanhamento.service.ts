@@ -71,10 +71,15 @@ export class AcompanhamentoService {
 	) {}
 
 	async listar(filtros: FiltrosAcompanhamentoDto, idUsuario: string) {
-		const codigoDocente = await this.resolverDocente(filtros.codigo_docente, idUsuario);
+		const { codigoDocente, cursos } = await this.resolverEscopo(filtros.codigo_docente, idUsuario);
 
 		const where: Record<string | symbol, unknown> = {};
 		if (filtros.id_curso) where.id_curso = parseInt(filtros.id_curso, 10);
+		if (cursos) {
+			// Coordenação: sempre limitada aos próprios cursos (curso pedido fora deles não retorna nada).
+			const pedido = filtros.id_curso ? parseInt(filtros.id_curso, 10) : null;
+			where.id_curso = pedido !== null ? (cursos.includes(pedido) ? pedido : []) : cursos;
+		}
 		if (filtros.ano) where.ano = parseInt(filtros.ano, 10);
 		if (filtros.semestre) where.semestre = parseInt(filtros.semestre, 10);
 		aplicarDesde(where, periodoDesde(filtros.desde_ano, filtros.desde_semestre));
@@ -107,17 +112,29 @@ export class AcompanhamentoService {
 		};
 	}
 
-	/** Quem não pode ver todas as orientações só enxerga os TCCs do próprio docente. */
-	private async resolverDocente(codigoInformado: string | undefined, idUsuario: string): Promise<string | undefined> {
+	/**
+	 * Quem não pode ver todas as orientações só enxerga os TCCs do próprio docente. Quem pode
+	 * (coordenação) fica nos próprios cursos; só o administrador vê todos. A lista dos próprios
+	 * orientandos (perfil Orientador de quem também coordena) não é limitada por curso.
+	 */
+	private async resolverEscopo(
+		codigoInformado: string | undefined,
+		idUsuario: string,
+	): Promise<{ codigoDocente: string | undefined; cursos: number[] | null }> {
 		const permissoes = await this.permissoesService.buscarPermissoesDoUsuario(idUsuario);
 		const veTodas = permissoes.some((p) => p.id === Permissoes.ORIENTACAO.VISUALIZAR_TODAS);
-		if (veTodas) return codigoInformado || undefined;
-
 		const docente = await this.acompanhamentoRepository.buscarDocentePorUsuario(idUsuario);
+
+		if (veTodas) {
+			const codigoDocente = codigoInformado || undefined;
+			const proprios = Boolean(codigoDocente && docente && codigoDocente === docente.codigo);
+			return { codigoDocente, cursos: proprios ? null : await this.permissoesService.cursosDoEscopo(idUsuario) };
+		}
+
 		if (!docente) {
 			throw new HttpException({ message: "Usuário não está vinculado a um docente" }, 403);
 		}
-		return docente.codigo;
+		return { codigoDocente: docente.codigo, cursos: null };
 	}
 
 	private montarItem(t: TccJson) {

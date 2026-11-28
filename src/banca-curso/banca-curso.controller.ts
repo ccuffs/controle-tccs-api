@@ -5,14 +5,22 @@ import { PermissoesGuard } from "../common/guards/permissoes.guard";
 import { Permissoes } from "../permissoes/permissoes.enum";
 import { BancaCursoService } from "./banca-curso.service";
 import { CriarBancaCursoDto } from "./dto/criar-banca-curso.dto";
+import { EscopoCurso } from "../common/escopo-curso/escopo-curso";
+import { UsuarioAtual } from "../common/decorators/usuario-atual.decorator";
+import { UsuarioEntity } from "../database/entities";
+import { PermissoesService } from "../permissoes/permissoes.service";
 
 /** Porta de src/resources/banca-curso-resource.js + src/services/banca-curso-service.js. */
 @Controller("banca-curso")
 @UseGuards(JwtAuthGuard, PermissoesGuard)
 export class BancaCursoController {
-	constructor(private readonly bancaCursoService: BancaCursoService) {}
+	constructor(
+		private readonly bancaCursoService: BancaCursoService,
+		private readonly permissoesService: PermissoesService,
+	) {}
 
 	@Get("curso/:id")
+	@EscopoCurso({ curso: ["params.id"] })
 	@RequerPermissao(
 		Permissoes.ORIENTACAO.VISUALIZAR,
 		Permissoes.ORIENTACAO.VISUALIZAR_TODAS,
@@ -26,12 +34,16 @@ export class BancaCursoController {
 
 	@Get("docente/:codigo")
 	@RequerPermissao(Permissoes.ORIENTACAO.VISUALIZAR, Permissoes.ORIENTACAO.VISUALIZAR_TODAS)
-	async retornaCursosPorDocenteBanca(@Param("codigo") codigo: string) {
-		const cursos = await this.bancaCursoService.obterCursosPorDocenteBanca(codigo);
+	async retornaCursosPorDocenteBanca(@Param("codigo") codigo: string, @UsuarioAtual() usuario: UsuarioEntity) {
+		const vinculos = await this.bancaCursoService.obterCursosPorDocenteBanca(codigo);
+		// Coordenação: só os vínculos dos próprios cursos (administrador vê todos).
+		const escopo = await this.permissoesService.cursosDaCoordenacao(usuario.id as string);
+		const cursos = escopo === null ? vinculos : vinculos.filter((v) => escopo.includes(Number(v.id_curso)));
 		return { cursos };
 	}
 
 	@Get("verificar/:idCurso/:codigoDocente")
+	@EscopoCurso({ curso: ["params.idCurso"] })
 	@RequerPermissao(Permissoes.ORIENTACAO.VISUALIZAR, Permissoes.ORIENTACAO.VISUALIZAR_TODAS)
 	async verificarDocenteBanca(@Param("idCurso") idCurso: string, @Param("codigoDocente") codigoDocente: string) {
 		const podeParticipar = await this.bancaCursoService.verificarDocenteBanca(Number(idCurso), codigoDocente);
@@ -39,6 +51,7 @@ export class BancaCursoController {
 	}
 
 	@Post()
+	@EscopoCurso({ curso: ["body.formData.id_curso"] })
 	@HttpCode(200)
 	@RequerPermissao(Permissoes.ORIENTACAO.CRIAR)
 	async criaVinculo(@Body("formData") formData: CriarBancaCursoDto) {
@@ -46,6 +59,7 @@ export class BancaCursoController {
 	}
 
 	@Delete(":id_curso/:codigo_docente")
+	@EscopoCurso({ curso: ["params.id_curso"] })
 	@HttpCode(200)
 	@RequerPermissao(Permissoes.ORIENTACAO.DELETAR)
 	async removeVinculo(

@@ -8,6 +8,7 @@ import { Permissoes } from "../permissoes/permissoes.enum";
 import { CriarDisponibilidadeDto } from "./dto/criar-disponibilidade.dto";
 import { DisponibilidadeBancaService } from "./disponibilidade-banca.service";
 import { FiltrosDisponibilidade } from "./disponibilidade-banca.repository";
+import { EscopoCurso } from "../common/escopo-curso/escopo-curso";
 
 /** Porta de src/resources/disponibilidade-banca-resource.js + src/services/disponibilidade-banca-service.js. */
 @Controller("disponibilidade-banca")
@@ -16,6 +17,7 @@ export class DisponibilidadeBancaController {
 	constructor(private readonly disponibilidadeBancaService: DisponibilidadeBancaService) {}
 
 	@Get()
+	@EscopoCurso({ consultaPorCurso: true, proprioDocente: ["query.codigo_docente"] })
 	@RequerPermissao(Permissoes.DISPONIBILIDADE_BANCA.VISUALIZAR, Permissoes.DISPONIBILIDADE_BANCA.VISUALIZAR_TODOS)
 	async retornaTodasDisponibilidades(@Query() query: FiltrosDisponibilidade) {
 		const disponibilidades = await this.disponibilidadeBancaService.obterTodasDisponibilidades(query);
@@ -23,6 +25,7 @@ export class DisponibilidadeBancaController {
 	}
 
 	@Get(":ano/:semestre/:id_curso/:fase/:codigo_docente/:data_defesa/:hora_defesa")
+	@EscopoCurso({ curso: ["params.id_curso"], proprioDocente: ["params.codigo_docente"] })
 	@RequerPermissao(Permissoes.DISPONIBILIDADE_BANCA.VISUALIZAR, Permissoes.DISPONIBILIDADE_BANCA.VISUALIZAR_TODOS)
 	async retornaDisponibilidade(
 		@Param("ano") ano: string,
@@ -46,6 +49,7 @@ export class DisponibilidadeBancaController {
 	}
 
 	@Get("docente/:codigo_docente/:ano/:semestre/:id_curso/:fase")
+	@EscopoCurso({ curso: ["params.id_curso"], proprioDocente: ["params.codigo_docente"] })
 	@RequerPermissao(Permissoes.DISPONIBILIDADE_BANCA.VISUALIZAR, Permissoes.DISPONIBILIDADE_BANCA.VISUALIZAR_TODOS)
 	async retornaDisponibilidadesPorDocenteEOferta(
 		@Param("codigo_docente") codigoDocente: string,
@@ -65,6 +69,7 @@ export class DisponibilidadeBancaController {
 	}
 
 	@Get("grade/:codigo_docente/:ano/:semestre/:id_curso/:fase")
+	@EscopoCurso({ curso: ["params.id_curso"], proprioDocente: ["params.codigo_docente"] })
 	@RequerPermissao(Permissoes.DISPONIBILIDADE_BANCA.VISUALIZAR, Permissoes.DISPONIBILIDADE_BANCA.VISUALIZAR_TODOS)
 	async retornaGradeDisponibilidade(
 		@Param("codigo_docente") codigoDocente: string,
@@ -79,6 +84,7 @@ export class DisponibilidadeBancaController {
 
 	/** Criar disponibilidade: apenas professores da banca, orientadores, coordenadores e admins. */
 	@Post()
+	@EscopoCurso({ curso: ["body.id_curso"], proprioDocente: ["body.codigo_docente"] })
 	@HttpCode(HttpStatus.CREATED)
 	@UseGuards(GruposGuard)
 	@RequerGrupo(Permissoes.GRUPOS.BANCA, Permissoes.GRUPOS.ORIENTADOR, Permissoes.GRUPOS.PROFESSOR, Permissoes.GRUPOS.PROFESSOR_CCR, Permissoes.GRUPOS.ADMIN)
@@ -96,6 +102,7 @@ export class DisponibilidadeBancaController {
 	}
 
 	@Post("upsert")
+	@EscopoCurso({ curso: ["body.id_curso"], proprioDocente: ["body.codigo_docente"] })
 	@UseGuards(GruposGuard)
 	@RequerGrupo(Permissoes.GRUPOS.BANCA, Permissoes.GRUPOS.ORIENTADOR, Permissoes.GRUPOS.PROFESSOR, Permissoes.GRUPOS.PROFESSOR_CCR, Permissoes.GRUPOS.ADMIN)
 	@RequerPermissao(Permissoes.DISPONIBILIDADE_BANCA.CRIAR, Permissoes.DISPONIBILIDADE_BANCA.EDITAR)
@@ -112,6 +119,7 @@ export class DisponibilidadeBancaController {
 	}
 
 	@Post("sincronizar")
+	@EscopoCurso({ curso: ["body.disponibilidades.*.id_curso"] })
 	@UseGuards(GruposGuard)
 	@RequerGrupo(Permissoes.GRUPOS.BANCA, Permissoes.GRUPOS.ORIENTADOR, Permissoes.GRUPOS.PROFESSOR, Permissoes.GRUPOS.PROFESSOR_CCR, Permissoes.GRUPOS.ADMIN)
 	@RequerPermissao(Permissoes.DISPONIBILIDADE_BANCA.CRIAR, Permissoes.DISPONIBILIDADE_BANCA.EDITAR)
@@ -129,6 +137,7 @@ export class DisponibilidadeBancaController {
 	}
 
 	@Put(":ano/:semestre/:id_curso/:fase/:codigo_docente/:data_defesa/:hora_defesa")
+	@EscopoCurso({ curso: ["params.id_curso"], proprioDocente: ["params.codigo_docente"] })
 	@UseGuards(GruposGuard)
 	@RequerGrupo(Permissoes.GRUPOS.BANCA, Permissoes.GRUPOS.ORIENTADOR, Permissoes.GRUPOS.PROFESSOR, Permissoes.GRUPOS.PROFESSOR_CCR, Permissoes.GRUPOS.ADMIN)
 	@RequerPermissao(Permissoes.DISPONIBILIDADE_BANCA.EDITAR)
@@ -169,6 +178,7 @@ export class DisponibilidadeBancaController {
 	}
 
 	@Delete(":ano/:semestre/:id_curso/:fase/:codigo_docente/:data_defesa/:hora_defesa")
+	@EscopoCurso({ curso: ["params.id_curso"], proprioDocente: ["params.codigo_docente"] })
 	@UseGuards(GruposGuard)
 	@RequerGrupo(Permissoes.GRUPOS.BANCA, Permissoes.GRUPOS.ORIENTADOR, Permissoes.GRUPOS.PROFESSOR, Permissoes.GRUPOS.PROFESSOR_CCR, Permissoes.GRUPOS.ADMIN)
 	@RequerPermissao(Permissoes.DISPONIBILIDADE_BANCA.DELETAR)

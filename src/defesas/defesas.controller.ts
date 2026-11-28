@@ -31,6 +31,7 @@ import { CriarDefesaDto } from "./dto/criar-defesa.dto";
 import { GerenciarBancaDto } from "./dto/gerenciar-banca.dto";
 import { DefesasService } from "./defesas.service";
 import { FiltrosDefesas } from "./defesas.repository";
+import { EscopoCurso } from "../common/escopo-curso/escopo-curso";
 
 /** Porta de src/resources/defesa-resource.js + src/services/defesa-service.js. */
 @Controller("defesas")
@@ -54,6 +55,7 @@ export class DefesasController {
 	}
 
 	@Get()
+	@EscopoCurso({ tcc: ["query.id_tcc"], consultaPorCurso: true })
 	@RequerPermissao(Permissoes.TRABALHO_CONCLUSAO.VISUALIZAR, Permissoes.TRABALHO_CONCLUSAO.VISUALIZAR_TODOS)
 	async retornaTodasDefesas(@Query() query: FiltrosDefesas, @UsuarioAtual() usuario: UsuarioEntity) {
 		const temPermissaoTotal = await this.permissoesService.usuarioTemPermissaoId(
@@ -75,14 +77,17 @@ export class DefesasController {
 	}
 
 	@Get("tcc/:id_tcc")
+	@EscopoCurso({ tcc: ["params.id_tcc"] })
 	@RequerPermissao(Permissoes.TRABALHO_CONCLUSAO.VISUALIZAR, Permissoes.TRABALHO_CONCLUSAO.VISUALIZAR_TODOS)
 	async retornaDefesasPorTcc(@Param("id_tcc") idTcc: string, @UsuarioAtual() usuario: UsuarioEntity) {
-		const temPermissaoTotal = await this.permissoesService.usuarioTemPermissaoId(
+		// Equipe: coordenação só nos próprios cursos (administrador em todos) e orientador/coorientadores do TCC.
+		const liberado = await this.permissoesService.podeVerTccDaEquipe(
 			usuario.id as string,
+			Number(idTcc),
 			Permissoes.TRABALHO_CONCLUSAO.VISUALIZAR_TODOS,
 		);
 
-		if (!temPermissaoTotal) {
+		if (!liberado) {
 			await this.exigirPropriedadeTcc(Number(idTcc), usuario.id as string);
 		}
 
@@ -92,6 +97,7 @@ export class DefesasController {
 
 	/** Agendar defesa: apenas coordenadores e admins. */
 	@Post("agendar")
+	@EscopoCurso({ tcc: ["body.id_tcc"] })
 	@HttpCode(HttpStatus.CREATED)
 	@UseGuards(GruposGuard)
 	@RequerGrupo(Permissoes.GRUPOS.PROFESSOR_CCR, Permissoes.GRUPOS.ADMIN)
@@ -107,6 +113,7 @@ export class DefesasController {
 
 	/** Criar defesa: apenas coordenadores e admins. */
 	@Post()
+	@EscopoCurso({ tcc: ["body.formData.id_tcc"] })
 	@HttpCode(HttpStatus.CREATED)
 	@UseGuards(GruposGuard)
 	@RequerGrupo(Permissoes.GRUPOS.PROFESSOR_CCR, Permissoes.GRUPOS.ADMIN)
@@ -118,6 +125,7 @@ export class DefesasController {
 
 	/** Gerenciar banca: apenas orientadores, coordenadores e admins. */
 	@Post("gerenciar-banca")
+	@EscopoCurso({ tcc: ["body.id_tcc"] })
 	@UseGuards(GruposGuard)
 	@RequerGrupo(Permissoes.GRUPOS.ORIENTADOR, Permissoes.GRUPOS.PROFESSOR_CCR, Permissoes.GRUPOS.ADMIN)
 	@RequerPermissao(Permissoes.TRABALHO_CONCLUSAO.CRIAR, Permissoes.TRABALHO_CONCLUSAO.EDITAR)
@@ -134,6 +142,7 @@ export class DefesasController {
 
 	/** Registrar avaliação: apenas membros da banca, orientadores, coordenadores e admins. */
 	@Put("avaliacao/:id_tcc")
+	@EscopoCurso({ tcc: ["params.id_tcc"] })
 	@UseGuards(GruposGuard)
 	@RequerGrupo(Permissoes.GRUPOS.BANCA, Permissoes.GRUPOS.ORIENTADOR, Permissoes.GRUPOS.PROFESSOR_CCR, Permissoes.GRUPOS.ADMIN)
 	@RequerPermissao(Permissoes.TRABALHO_CONCLUSAO.EDITAR)
@@ -149,6 +158,7 @@ export class DefesasController {
 
 	/** Atualizar defesa (nota de membro): apenas membros da banca, orientadores, coordenadores e admins. */
 	@Put(":id_tcc/:membro_banca")
+	@EscopoCurso({ tcc: ["params.id_tcc"] })
 	@UseGuards(GruposGuard)
 	@RequerGrupo(Permissoes.GRUPOS.BANCA, Permissoes.GRUPOS.ORIENTADOR, Permissoes.GRUPOS.PROFESSOR_CCR, Permissoes.GRUPOS.ADMIN)
 	@RequerPermissao(Permissoes.TRABALHO_CONCLUSAO.EDITAR)
@@ -168,6 +178,7 @@ export class DefesasController {
 
 	/** Deletar defesa: apenas coordenadores e admins. */
 	@Delete(":id_tcc/:membro_banca/:fase")
+	@EscopoCurso({ tcc: ["params.id_tcc"] })
 	@UseGuards(GruposGuard)
 	@RequerGrupo(Permissoes.GRUPOS.PROFESSOR_CCR, Permissoes.GRUPOS.ADMIN)
 	@RequerPermissao(Permissoes.TRABALHO_CONCLUSAO.DELETAR)
@@ -182,6 +193,7 @@ export class DefesasController {
 	}
 
 	@Post("membro-externo")
+	@EscopoCurso({ tcc: ["body.id_tcc"] })
 	@HttpCode(HttpStatus.CREATED)
 	@UseGuards(GruposGuard)
 	@RequerGrupo(Permissoes.GRUPOS.ORIENTADOR, Permissoes.GRUPOS.PROFESSOR_CCR, Permissoes.GRUPOS.ADMIN)
@@ -191,6 +203,7 @@ export class DefesasController {
 	}
 
 	@Get("ata/:id_tcc/:fase")
+	@EscopoCurso({ tcc: ["params.id_tcc"] })
 	@RequerPermissao(Permissoes.TRABALHO_CONCLUSAO.VISUALIZAR, Permissoes.TRABALHO_CONCLUSAO.VISUALIZAR_TODOS)
 	@Header("Content-Type", "text/html; charset=utf-8")
 	async gerarAtaDefesa(
@@ -214,6 +227,7 @@ export class DefesasController {
 	}
 
 	@Get("externos/tcc/:id_tcc")
+	@EscopoCurso({ tcc: ["params.id_tcc"] })
 	@RequerPermissao(Permissoes.TRABALHO_CONCLUSAO.VISUALIZAR, Permissoes.TRABALHO_CONCLUSAO.VISUALIZAR_TODOS)
 	async listarMembrosExternosTcc(@Param("id_tcc") idTcc: string, @UsuarioAtual() usuario: UsuarioEntity) {
 		const temPermissaoTotal = await this.permissoesService.usuarioTemPermissaoId(
@@ -230,6 +244,7 @@ export class DefesasController {
 	}
 
 	@Delete("externo/:id_tcc/:codigo_docente/:fase")
+	@EscopoCurso({ tcc: ["params.id_tcc"] })
 	@UseGuards(GruposGuard)
 	@RequerGrupo(Permissoes.GRUPOS.ORIENTADOR, Permissoes.GRUPOS.PROFESSOR_CCR, Permissoes.GRUPOS.ADMIN)
 	async removerMembroExterno(

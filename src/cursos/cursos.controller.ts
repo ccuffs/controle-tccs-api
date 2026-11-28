@@ -6,21 +6,32 @@ import { Permissoes } from "../permissoes/permissoes.enum";
 import { AtualizarCursoDto } from "./dto/atualizar-curso.dto";
 import { CriarCursoDto } from "./dto/criar-curso.dto";
 import { CursosService } from "./cursos.service";
+import { EscopoCurso } from "../common/escopo-curso/escopo-curso";
+import { UsuarioAtual } from "../common/decorators/usuario-atual.decorator";
+import { UsuarioEntity } from "../database/entities";
+import { PermissoesService } from "../permissoes/permissoes.service";
 
 /** Porta de src/resources/cursos-resource.js + src/services/curso-service.js. */
 @Controller("cursos")
 @UseGuards(JwtAuthGuard, PermissoesGuard)
 export class CursosController {
-	constructor(private readonly cursosService: CursosService) {}
+	constructor(
+		private readonly cursosService: CursosService,
+		private readonly permissoesService: PermissoesService,
+	) {}
 
 	@Get()
 	@RequerPermissao(Permissoes.CURSO.VISUALIZAR, Permissoes.CURSO.VISUALIZAR_TODOS)
-	async retornaTodosCursos() {
-		const cursos = await this.cursosService.obterTodosCursos();
+	async retornaTodosCursos(@UsuarioAtual() usuario: UsuarioEntity) {
+		const todos = await this.cursosService.obterTodosCursos();
+		// Coordenação: só os próprios cursos (administrador vê todos).
+		const escopo = await this.permissoesService.cursosDaCoordenacao(usuario.id as string);
+		const cursos = escopo === null ? todos : todos.filter((c) => escopo.includes(Number(c.id)));
 		return { cursos };
 	}
 
 	@Post()
+	@EscopoCurso({ somenteAdmin: true })
 	@HttpCode(200)
 	@RequerPermissao(Permissoes.CURSO.CRIAR)
 	async criaCurso(@Body("formData") formData: CriarCursoDto) {
@@ -28,6 +39,7 @@ export class CursosController {
 	}
 
 	@Put()
+	@EscopoCurso({ curso: ["body.formData.id"] })
 	@HttpCode(200)
 	@RequerPermissao(Permissoes.CURSO.EDITAR)
 	async atualizaCurso(@Body("formData") formData: AtualizarCursoDto) {
@@ -39,6 +51,7 @@ export class CursosController {
 	}
 
 	@Delete(":id")
+	@EscopoCurso({ curso: ["params.id"] })
 	@HttpCode(200)
 	@RequerPermissao(Permissoes.CURSO.DELETAR)
 	async deletaCurso(@Param("id") id: string) {

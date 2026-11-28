@@ -28,6 +28,7 @@ import { AtualizarDicenteDto } from "./dto/atualizar-dicente.dto";
 import { CriarDicenteDto } from "./dto/criar-dicente.dto";
 import { DicentesService, OrientacaoDataPdf } from "./dicentes.service";
 import { FiltrosTcc } from "./dicentes.repository";
+import { EscopoCurso } from "../common/escopo-curso/escopo-curso";
 
 const uploadPdfOptions = {
 	storage: diskStorage({
@@ -62,6 +63,7 @@ export class DicentesController {
 	) {}
 
 	@Get()
+	@EscopoCurso({ consultaPorCurso: true })
 	@UseGuards(JwtAuthGuard, PermissoesGuard)
 	@RequerPermissao(Permissoes.DICENTE.VISUALIZAR, Permissoes.DICENTE.VISUALIZAR_TODOS)
 	async retornaTodosDicentes(@Query() query: FiltrosTcc) {
@@ -70,6 +72,7 @@ export class DicentesController {
 	}
 
 	@Post()
+	@EscopoCurso({ curso: ["body.formData.id_curso"] })
 	@HttpCode(200)
 	@UseGuards(JwtAuthGuard, PermissoesGuard)
 	@RequerPermissao(Permissoes.DICENTE.CRIAR)
@@ -79,6 +82,7 @@ export class DicentesController {
 	}
 
 	@Put(":matricula")
+	@EscopoCurso({ matricula: ["params.matricula"], curso: ["body.formData.id_curso"] })
 	@UseGuards(JwtAuthGuard)
 	async atualizaDicente(
 		@Param("matricula") matricula: string,
@@ -90,6 +94,7 @@ export class DicentesController {
 	}
 
 	@Delete(":matricula")
+	@EscopoCurso({ matricula: ["params.matricula"] })
 	@HttpCode(200)
 	@UseGuards(JwtAuthGuard, PermissoesGuard)
 	@RequerPermissao(Permissoes.DICENTE.DELETAR)
@@ -109,6 +114,7 @@ export class DicentesController {
 	}
 
 	@Get("usuario/:id_usuario")
+	@EscopoCurso({ usuarioDiscente: ["params.id_usuario"] })
 	@UseGuards(JwtAuthGuard, PermissoesGuard)
 	@RequerPermissao(Permissoes.DICENTE.VISUALIZAR, Permissoes.DICENTE.VISUALIZAR_TODOS)
 	async retornaDicentePorUsuarioAdmin(
@@ -155,9 +161,16 @@ export class DicentesController {
 	async processarEInserirPDFDicentes(
 		@UploadedFile() file: Express.Multer.File | undefined,
 		@Body() body: { ano?: string; semestre?: string; fase?: string; id_curso?: string; codigo_docente?: string; orientador?: string | boolean },
+		@UsuarioAtual() usuario: UsuarioEntity,
 	) {
 		const caminhoArquivo = file?.path;
 		const { ano, semestre, fase, id_curso, codigo_docente, orientador } = body;
+
+		// Coordenação só importa para os próprios cursos (o corpo multipart só existe depois dos guards).
+		const escopo = await this.permissoesService.cursosDaCoordenacao(usuario.id as string);
+		if (escopo !== null && id_curso && !escopo.includes(Number(id_curso))) {
+			throw new HttpException({ message: "Permissão negada: recurso de outro curso" }, 403);
+		}
 
 		if (!caminhoArquivo) {
 			throw new HttpException({ message: "Nenhum arquivo PDF fornecido" }, 400);

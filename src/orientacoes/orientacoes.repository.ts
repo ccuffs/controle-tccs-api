@@ -7,6 +7,8 @@ export interface FiltrosOrientacoes {
 	id_tcc?: string;
 	codigo_docente?: string;
 	orientador?: string;
+	/** Curso do TCC (a coordenação sempre consulta o próprio curso). */
+	id_curso?: string;
 }
 
 const TCC_ATTRS = [
@@ -33,7 +35,8 @@ export class OrientacoesRepository {
 	) {}
 
 	async obterTodasOrientacoes(filtros: FiltrosOrientacoes): Promise<OrientacaoEntity[]> {
-		const { id_tcc, codigo_docente, orientador } = filtros;
+		const { id_tcc, codigo_docente, orientador, id_curso } = filtros;
+		const idCurso = id_curso ? parseInt(id_curso, 10) : NaN;
 		const whereClause: Record<string, unknown> = {};
 
 		if (id_tcc) whereClause.id_tcc = parseInt(id_tcc, 10);
@@ -47,6 +50,7 @@ export class OrientacoesRepository {
 				{
 					model: TrabalhoConclusaoEntity,
 					attributes: TCC_ATTRS,
+					...(Number.isInteger(idCurso) ? { where: { id_curso: idCurso }, required: true } : {}),
 					include: [
 						{ model: DicenteEntity, attributes: ["matricula", "nome", "email"] },
 						{ model: CursoEntity, attributes: ["id", "nome", "codigo"] },

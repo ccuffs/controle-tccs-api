@@ -4,6 +4,7 @@ import { JwtAuthGuard } from "../common/guards/jwt-auth.guard";
 import { PermissoesGuard } from "../common/guards/permissoes.guard";
 import { Permissoes } from "../permissoes/permissoes.enum";
 import { FiltrosOfertaTcc, OfertasTccService } from "./ofertas-tcc.service";
+import { EscopoCurso } from "../common/escopo-curso/escopo-curso";
 
 /**
  * Porta de src/resources/ofertas-tcc-resource.js. Só as 2 rotas que o resource legado
@@ -18,6 +19,7 @@ export class OfertasTccController {
 	constructor(private readonly ofertasTccService: OfertasTccService) {}
 
 	@Get()
+	@EscopoCurso({ consultaPorCurso: true })
 	@RequerPermissao(Permissoes.OFERTA_TCC.VISUALIZAR, Permissoes.OFERTA_TCC.VISUALIZAR_TODAS)
 	async retornaTodasOfertasTcc(@Query() query: FiltrosOfertaTcc) {
 		const ofertas = await this.ofertasTccService.obterTodasOfertasTcc(query);

@@ -23,6 +23,7 @@ import { AtualizarTrabalhoConclusaoDto } from "./dto/atualizar-trabalho-conclusa
 import { CriarTrabalhoConclusaoDto } from "./dto/criar-trabalho-conclusao.dto";
 import { FiltrosTrabalhoConclusao } from "./trabalho-conclusao.repository";
 import { TrabalhoConclusaoService } from "./trabalho-conclusao.service";
+import { EscopoCurso } from "../common/escopo-curso/escopo-curso";
 
 /** Porta de src/resources/trabalho-conclusao-resource.js + src/services/trabalho-conclusao-service.js. */
 @Controller("trabalho-conclusao")
@@ -43,6 +44,7 @@ export class TrabalhoConclusaoController {
 	}
 
 	@Get()
+	@EscopoCurso({ consultaPorCurso: true })
 	@RequerPermissao(Permissoes.TRABALHO_CONCLUSAO.VISUALIZAR, Permissoes.TRABALHO_CONCLUSAO.VISUALIZAR_TODOS)
 	async retornaTodosTrabalhosConlusao(
 		@Query() query: FiltrosTrabalhoConclusao,
@@ -64,6 +66,7 @@ export class TrabalhoConclusaoController {
 	}
 
 	@Get("discente/:matricula")
+	@EscopoCurso({ matricula: ["params.matricula"] })
 	@RequerPermissao(Permissoes.TRABALHO_CONCLUSAO.VISUALIZAR, Permissoes.TRABALHO_CONCLUSAO.VISUALIZAR_TODOS)
 	async buscarPorDiscente(@Param("matricula") matricula: string, @UsuarioAtual() usuario: UsuarioEntity) {
 		const temPermissaoTotal = await this.permissoesService.usuarioTemPermissaoId(
@@ -88,6 +91,7 @@ export class TrabalhoConclusaoController {
 	}
 
 	@Get("discente/:matricula/oferta-atual")
+	@EscopoCurso({ matricula: ["params.matricula"] })
 	@RequerPermissao(Permissoes.TRABALHO_CONCLUSAO.VISUALIZAR, Permissoes.TRABALHO_CONCLUSAO.VISUALIZAR_TODOS)
 	async buscarPorDiscenteOfertaAtual(@Param("matricula") matricula: string, @UsuarioAtual() usuario: UsuarioEntity) {
 		try {
@@ -119,6 +123,7 @@ export class TrabalhoConclusaoController {
 	}
 
 	@Get(":id")
+	@EscopoCurso({ tcc: ["params.id"] })
 	@RequerPermissao(Permissoes.TRABALHO_CONCLUSAO.VISUALIZAR, Permissoes.TRABALHO_CONCLUSAO.VISUALIZAR_TODOS)
 	async retornaTrabalhoConlusaoPorId(@Param("id") id: string, @UsuarioAtual() usuario: UsuarioEntity) {
 		const trabalho = await this.trabalhoConclusaoService.obterTrabalhoConclusaoPorId(Number(id));
@@ -127,12 +132,14 @@ export class TrabalhoConclusaoController {
 			throw new HttpException({ message: "Trabalho de conclusão não encontrado" }, 404);
 		}
 
-		const temPermissaoTotal = await this.permissoesService.usuarioTemPermissaoId(
+		// Equipe: coordenação só nos próprios cursos (administrador em todos) e orientador/coorientadores do TCC.
+		const liberado = await this.permissoesService.podeVerTccDaEquipe(
 			usuario.id as string,
+			Number(id),
 			Permissoes.TRABALHO_CONCLUSAO.VISUALIZAR_TODOS,
 		);
 
-		if (!temPermissaoTotal) {
+		if (!liberado) {
 			const minhaMatricula = await this.exigirMatricula(usuario.id as string);
 			if (trabalho.matricula !== minhaMatricula) {
 				throw new HttpException({ message: "Permissão negada: recurso pertence a outro usuário" }, 403);
@@ -143,6 +150,7 @@ export class TrabalhoConclusaoController {
 	}
 
 	@Post()
+	@EscopoCurso({ curso: ["body.id_curso"] })
 	@HttpCode(HttpStatus.CREATED)
 	@RequerPermissao(Permissoes.TRABALHO_CONCLUSAO.CRIAR)
 	async criaTrabalhoConlusao(@Body() dadosTrabalho: CriarTrabalhoConclusaoDto) {
@@ -151,6 +159,7 @@ export class TrabalhoConclusaoController {
 	}
 
 	@Put(":id")
+	@EscopoCurso({ tcc: ["params.id"], curso: ["body.id_curso"] })
 	@RequerPermissao(Permissoes.TRABALHO_CONCLUSAO.EDITAR)
 	async atualizaTrabalhoConlusao(
 		@Param("id") id: string,
@@ -183,6 +192,7 @@ export class TrabalhoConclusaoController {
 	}
 
 	@Delete(":id")
+	@EscopoCurso({ tcc: ["params.id"] })
 	@RequerPermissao(Permissoes.TRABALHO_CONCLUSAO.DELETAR)
 	async deletaTrabalhoConlusao(@Param("id") id: string, @UsuarioAtual() usuario: UsuarioEntity) {
 		try {

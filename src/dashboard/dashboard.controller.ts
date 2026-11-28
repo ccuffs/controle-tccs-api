@@ -8,6 +8,7 @@ import { Permissoes } from "../permissoes/permissoes.enum";
 import { DashboardService } from "./dashboard.service";
 import { FiltrosDashboardDto } from "./dto/filtros-dashboard.dto";
 import { EscopoDocenteService } from "./escopo-docente.service";
+import { EscopoCurso } from "../common/escopo-curso/escopo-curso";
 
 /** Porta de src/resources/dashboard-resource.js + src/services/dashboard-service.js. */
 @Controller("dashboard")
@@ -26,51 +27,61 @@ export class DashboardController {
 	) {}
 
 	@Get("orientadores-definidos")
+	@EscopoCurso({ consultaPorCurso: true })
 	async contarDicentesComOrientador(@Query() query: FiltrosDashboardDto, @UsuarioAtual() usuario: UsuarioEntity) {
 		return this.dashboardService.calcularDicentesComOrientador(await this.escopo.aplicar(usuario.id as string, query));
 	}
 
 	@Get("convites-banca-status")
+	@EscopoCurso({ consultaPorCurso: true })
 	async contarConvitesBancaStatus(@Query() query: FiltrosDashboardDto, @UsuarioAtual() usuario: UsuarioEntity) {
 		return this.dashboardService.calcularConvitesBancaStatus(await this.escopo.aplicar(usuario.id as string, query));
 	}
 
 	@Get("defesas-agendadas")
+	@EscopoCurso({ consultaPorCurso: true })
 	async listarDefesasAgendadas(@Query() query: FiltrosDashboardDto, @UsuarioAtual() usuario: UsuarioEntity) {
 		return this.dashboardService.buscarDefesasAgendadas(await this.escopo.aplicar(usuario.id as string, query));
 	}
 
 	@Get("tcc-por-etapa")
+	@EscopoCurso({ consultaPorCurso: true })
 	async contarTccPorEtapa(@Query() query: FiltrosDashboardDto, @UsuarioAtual() usuario: UsuarioEntity) {
 		return this.dashboardService.calcularTccPorEtapa(await this.escopo.aplicar(usuario.id as string, query));
 	}
 
 	@Get("convites-por-periodo")
+	@EscopoCurso({ consultaPorCurso: true })
 	async contarConvitesPorPeriodo(@Query() query: FiltrosDashboardDto, @UsuarioAtual() usuario: UsuarioEntity) {
 		return this.dashboardService.calcularConvitesPorPeriodo(await this.escopo.aplicar(usuario.id as string, query));
 	}
 
 	@Get("convites-orientacao-status")
+	@EscopoCurso({ consultaPorCurso: true })
 	async contarConvitesOrientacaoStatus(@Query() query: FiltrosDashboardDto, @UsuarioAtual() usuario: UsuarioEntity) {
 		return this.dashboardService.calcularConvitesOrientacaoStatus(await this.escopo.aplicar(usuario.id as string, query));
 	}
 
 	@Get("orientandos-por-docente")
+	@EscopoCurso({ consultaPorCurso: true })
 	async contarOrientandosPorDocente(@Query() query: FiltrosDashboardDto, @UsuarioAtual() usuario: UsuarioEntity) {
 		return this.dashboardService.calcularOrientandosPorDocente(await this.escopo.aplicar(usuario.id as string, query));
 	}
 
 	@Get("defesas-aceitas-por-docente")
+	@EscopoCurso({ consultaPorCurso: true })
 	async contarDefesasAceitasPorDocente(@Query() query: FiltrosDashboardDto, @UsuarioAtual() usuario: UsuarioEntity) {
 		return this.dashboardService.calcularDefesasAceitasPorDocente(await this.escopo.aplicar(usuario.id as string, query));
 	}
 
 	@Get("estudantes-sem-convite-banca")
+	@EscopoCurso({ consultaPorCurso: true })
 	async listarEstudantesSemConviteBanca(@Query() query: FiltrosDashboardDto, @UsuarioAtual() usuario: UsuarioEntity) {
 		return this.dashboardService.calcularEstudantesSemConviteBanca(await this.escopo.aplicar(usuario.id as string, query));
 	}
 
 	@Get("docentes-sem-disponibilidade-banca")
+	@EscopoCurso({ consultaPorCurso: true })
 	async listarDocentesSemDisponibilidadeBanca(@Query() query: FiltrosDashboardDto, @UsuarioAtual() usuario: UsuarioEntity) {
 		return this.dashboardService.calcularDocentesSemDisponibilidadeBanca(await this.escopo.aplicar(usuario.id as string, query));
 	}
