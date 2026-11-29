@@ -90,13 +90,21 @@ export class DefesasController {
 		return { defesas: defesas || [] };
 	}
 
-	/** Agendar defesa: apenas coordenadores e admins. */
+	/** Agendar defesa: coordenadores, admins e o próprio estudante dono do TCC. */
 	@Post("agendar")
 	@HttpCode(HttpStatus.CREATED)
 	@UseGuards(GruposGuard)
-	@RequerGrupo(Permissoes.GRUPOS.PROFESSOR_CCR, Permissoes.GRUPOS.ADMIN)
+	@RequerGrupo(Permissoes.GRUPOS.PROFESSOR_CCR, Permissoes.GRUPOS.ADMIN, Permissoes.GRUPOS.ESTUDANTE)
 	@RequerPermissao(Permissoes.TRABALHO_CONCLUSAO.CRIAR)
-	async agendarDefesa(@Body() dados: AgendarDefesaDto) {
+	async agendarDefesa(@Body() dados: AgendarDefesaDto, @UsuarioAtual() usuario: UsuarioEntity) {
+		// Estudantes só podem agendar a defesa do próprio TCC
+		const grupos = await this.permissoesService.buscarGruposDoUsuario(usuario.id as string);
+		const ehApenasEstudante = grupos.every(
+			(g) => g.id === Permissoes.GRUPOS.ESTUDANTE,
+		);
+		if (ehApenasEstudante && dados.id_tcc) {
+			await this.exigirPropriedadeTcc(dados.id_tcc, usuario.id as string);
+		}
 		const resultado = await this.defesasService.agendarDefesa(dados);
 		return {
 			message: "Defesa agendada com sucesso",
