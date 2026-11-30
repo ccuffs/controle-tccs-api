@@ -98,7 +98,7 @@ export class DicentesService {
 
 	/**
 	 * Completa o usuário na edição: sem usuário, usa o ID informado ou tenta obtê-lo de novo
-	 * (e-mail/LDAP); com usuário ainda não confirmado, troca pelo ID informado ou o confirma no LDAP.
+	 * (e-mail/LDAP), vinculando só se o LDAP o confirmar; com usuário, só garante grupo e curso.
 	 */
 	private async completarUsuario(matricula: string, idUsuario?: string, idCurso?: number): Promise<ResultadoUsuarioDicente> {
 		const resultado = await this.sequelize.transaction(async (transaction) => {

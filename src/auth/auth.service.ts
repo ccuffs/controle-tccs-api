@@ -3,6 +3,7 @@ import { JwtService } from "@nestjs/jwt";
 import passport from "passport";
 import { UsuarioEntity } from "../database/entities";
 import { PermissoesService } from "../permissoes/permissoes.service";
+import { ProvisionamentoUsuarioService } from "../usuarios/provisionamento-usuario.service";
 import { AuthRepository } from "./auth.repository";
 import { LocalStrategy } from "./strategies/local.strategy";
 
@@ -18,6 +19,7 @@ interface DadosLoginLdap {
 	id: string;
 	nome: string;
 	email: string;
+	emailsAlternativos: string[];
 }
 
 @Injectable()
@@ -29,6 +31,7 @@ export class AuthService implements OnModuleInit {
 		private readonly authRepository: AuthRepository,
 		private readonly permissoesService: PermissoesService,
 		private readonly localStrategy: LocalStrategy,
+		private readonly provisionamento: ProvisionamentoUsuarioService,
 	) {}
 
 	onModuleInit(): void {
@@ -95,18 +98,25 @@ export class AuthService implements OnModuleInit {
 			}
 
 			const dadosLdap = await this.autenticarLdap(userId, senha);
+
+			// Lazy binding: o login no LDAP comprova o ID UFFS, então o discente/docente sem
+			// usuário com o mesmo e-mail é vinculado aqui (cadastrado com o LDAP fora do ar, ou
+			// docente — ex.: membro de banca — cujo id_usuario nunca foi preenchido), já com
+			// usuário, grupos e cursos. Falha aqui não bloqueia o login.
+			try {
+				await this.provisionamento.vincularNoLogin(dadosLdap.id, dadosLdap.nome, [
+					dadosLdap.email,
+					...dadosLdap.emailsAlternativos,
+				]);
+			} catch (erro) {
+				this.logger.warn(`Falha ao vincular cadastro no login de ${dadosLdap.id}: ${(erro as Error).message}`);
+			}
+
 			const usuario = await this.authRepository.buscarUsuarioPorId(dadosLdap.id);
 
 			if (!usuario) {
 				throw new Error("Usuário não encontrado");
 			}
-
-			// Lazy binding: garante que o registro do docente aponte para este
-			// usuário caso `id_usuario` ainda seja nulo. Resolve o erro
-			// "Docente não encontrado para este usuário" para docentes (ex.:
-			// membros de banca) cujo id_usuario nunca foi preenchido manualmente.
-			await this.authRepository.vincularDocenteAoUsuario(dadosLdap.email, dadosLdap.id);
-			await this.authRepository.confirmarUsuario(dadosLdap.id);
 
 			return this.montarRespostaLogin(usuario);
 		}

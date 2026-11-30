@@ -4,6 +4,7 @@ import { PassportModule } from "@nestjs/passport";
 import { SequelizeModule } from "@nestjs/sequelize";
 import { CursoEntity, DocenteEntity, GrupoEntity, UsuarioEntity } from "../database/entities";
 import { PermissoesModule } from "../permissoes/permissoes.module";
+import { UsuariosModule } from "../usuarios/usuarios.module";
 import { AuthController } from "./auth.controller";
 import { AuthRepository } from "./auth.repository";
 import { AuthService } from "./auth.service";
@@ -20,6 +21,7 @@ import { LocalStrategy } from "./strategies/local.strategy";
 			signOptions: { algorithm: "HS256" },
 		}),
 		PermissoesModule,
+		UsuariosModule,
 	],
 	controllers: [AuthController],
 	providers: [AuthService, AuthRepository, JwtStrategy, LdapStrategy, LocalStrategy],

@@ -1,21 +1,24 @@
 import { ConflictException, Injectable, UnprocessableEntityException } from "@nestjs/common";
-import { InjectModel } from "@nestjs/sequelize";
-import { Op, Transaction } from "sequelize";
+import { InjectConnection, InjectModel } from "@nestjs/sequelize";
+import { fn, col, Op, Sequelize, Transaction, where as condicao } from "sequelize";
 import {
+	BancaCursoEntity,
 	DicenteEntity,
 	DocenteEntity,
+	OrientadorCursoEntity,
+	TrabalhoConclusaoEntity,
 	UsuarioCursoEntity,
 	UsuarioEntity,
 	UsuarioGrupoEntity,
 } from "../database/entities";
 import { EntradaLdap, escaparFiltroLdap, LdapIndisponivelError, LdapService } from "../ldap/ldap.service";
+import { Permissoes } from "../permissoes/permissoes.enum";
 
 export type TipoPessoa = "discente" | "docente";
 
 /**
  * Origem do ID UFFS (ou por que não foi obtido):
- * - existente/informado/email/ldap: ID obtido (ver `confirmado`);
- * - nao_existe_ldap: ID vinculado, mas o LDAP diz que ele não existe;
+ * - existente/informado/email/ldap: ID vinculado (confirmado no LDAP, ou usuário já existente);
  * - nao_encontrado/ambiguo/ldap_indisponivel/em_uso: cadastro fica sem usuário.
  */
 export type MotivoIdUffs =
@@ -23,7 +26,6 @@ export type MotivoIdUffs =
 	| "informado"
 	| "email"
 	| "ldap"
-	| "nao_existe_ldap"
 	| "nao_encontrado"
 	| "ambiguo"
 	| "ldap_indisponivel"
@@ -32,8 +34,6 @@ export type MotivoIdUffs =
 export interface ResultadoIdUffs {
 	id: string | null;
 	motivo: MotivoIdUffs;
-	/** O LDAP confirmou que o ID existe (false: LDAP indisponível ou ID não encontrado nele). */
-	confirmado: boolean;
 	/** E-mail institucional (`mail`) do LDAP, quando a busca foi por lá. */
 	emailLdap?: string | null;
 }
@@ -46,18 +46,12 @@ const DOMINIO_ID_UFFS: Record<TipoPessoa, string> = {
 
 const normalizarId = (id: string) => id.trim().toLowerCase();
 
-/** Mensagem para o aviso do front quando o cadastro ficou sem usuário ou com ID não confirmado. */
+/** Mensagem para o aviso do front quando o cadastro ficou sem usuário. */
 export function avisoUsuario(r: ResultadoIdUffs): string | undefined {
-	if (r.id) {
-		if (r.confirmado) return undefined;
-		if (r.motivo === "nao_existe_ldap") {
-			return `O ID UFFS ${r.id} não foi encontrado no LDAP. Confira e corrija-o no campo Usuário.`;
-		}
-		return `ID UFFS ${r.id} vinculado, mas não confirmado: o LDAP está indisponível. Ele será confirmado no primeiro login ou ao salvar o cadastro com o LDAP disponível.`;
-	}
+	if (r.id) return undefined;
 	switch (r.motivo) {
 		case "ldap_indisponivel":
-			return "Cadastrado sem usuário: o LDAP está indisponível. Informe o ID UFFS editando o cadastro.";
+			return "Cadastrado sem usuário: o LDAP está indisponível para confirmar o ID UFFS. Ele é vinculado no primeiro login da pessoa (se o e-mail do cadastro for o mesmo do LDAP) ou ao salvar o cadastro com o LDAP disponível.";
 		case "ambiguo":
 			return "Cadastrado sem usuário: há mais de uma pessoa com este nome no LDAP. Informe o ID UFFS editando o cadastro.";
 		case "nao_encontrado":
@@ -69,16 +63,14 @@ export function avisoUsuario(r: ResultadoIdUffs): string | undefined {
 	}
 }
 
-/** Resposta de criação/edição para o front: ID vinculado, se foi confirmado e o aviso. */
+/** Resposta de criação/edição para o front: ID vinculado e, sem ele, o aviso. */
 export interface RespostaUsuario {
 	id_usuario: string | null;
-	id_confirmado?: boolean;
 	aviso?: string;
 }
 
 export const respostaUsuario = (r: ResultadoIdUffs): RespostaUsuario => ({
 	id_usuario: r.id,
-	id_confirmado: r.id ? r.confirmado : undefined,
 	aviso: avisoUsuario(r),
 });
 
@@ -96,13 +88,17 @@ interface Registro {
 /**
  * Cria/garante o usuário (tabela `usuario`) de discentes e docentes cadastrados pela
  * coordenação/administração, com grupos e curso. O ID UFFS vem do formulário, do e-mail
- * institucional ou do LDAP (por e-mail e, por fim, pelo nome — só com resultado único),
- * e é confirmado no LDAP sempre que ele está disponível.
+ * institucional ou do LDAP (por e-mail e, por fim, pelo nome — só com resultado único).
+ *
+ * Regra: `dicente.id_usuario`/`docente.id_usuario` só é preenchido com um ID confirmado no
+ * LDAP. Com o LDAP fora, o cadastro fica sem usuário e é vinculado no primeiro login da
+ * pessoa (`vincularNoLogin`, pelo e-mail) ou ao salvar o cadastro com o LDAP disponível.
  */
 @Injectable()
 export class ProvisionamentoUsuarioService {
 	constructor(
 		private readonly ldapService: LdapService,
+		@InjectConnection() private readonly sequelize: Sequelize,
 		@InjectModel(UsuarioEntity)
 		private readonly usuarioModel: typeof UsuarioEntity,
 		@InjectModel(UsuarioGrupoEntity)
@@ -113,6 +109,12 @@ export class ProvisionamentoUsuarioService {
 		private readonly dicenteModel: typeof DicenteEntity,
 		@InjectModel(DocenteEntity)
 		private readonly docenteModel: typeof DocenteEntity,
+		@InjectModel(OrientadorCursoEntity)
+		private readonly orientadorCursoModel: typeof OrientadorCursoEntity,
+		@InjectModel(BancaCursoEntity)
+		private readonly bancaCursoModel: typeof BancaCursoEntity,
+		@InjectModel(TrabalhoConclusaoEntity)
+		private readonly tccModel: typeof TrabalhoConclusaoEntity,
 	) {}
 
 	/** ID UFFS pelo domínio do e-mail, sem consultar o LDAP. */
@@ -131,8 +133,9 @@ export class ProvisionamentoUsuarioService {
 	}
 
 	/**
-	 * ID UFFS de uma pessoa ainda sem usuário:
-	 * 1. e-mail institucional → confirmado pelo uid no LDAP (com o LDAP fora, aceito sem confirmação);
+	 * ID UFFS de uma pessoa ainda sem usuário, sempre confirmado no LDAP (fora do ar →
+	 * `ldap_indisponivel`, sem ID):
+	 * 1. e-mail institucional → uid no LDAP;
 	 * 2. LDAP pelo e-mail (mail/uffsEmailAlternativo) e 3. pelo nome — só com resultado único.
 	 */
 	async resolverIdUffs(dados: { email?: string | null; nome?: string | null; tipo: TipoPessoa }): Promise<ResultadoIdUffs> {
@@ -144,36 +147,34 @@ export class ProvisionamentoUsuarioService {
 		try {
 			if (doEmail) {
 				const entrada = await this.buscarUid(doEmail);
-				if (entrada) return { id: doEmail, motivo: "email", confirmado: true, emailLdap: entrada.mail };
+				if (entrada) return { id: doEmail, motivo: "email", emailLdap: entrada.mail };
 			}
 			if (email) {
 				const e = escaparFiltroLdap(email);
 				const r = this.unico(await this.ldapService.buscar(`(|(mail=${e})(uffsEmailAlternativo=${e}))`));
 				if (r.entrada) {
-					return { id: normalizarId(r.entrada.uid!), motivo: "ldap", confirmado: true, emailLdap: r.entrada.mail };
+					return { id: normalizarId(r.entrada.uid!), motivo: "ldap", emailLdap: r.entrada.mail };
 				}
 				ambiguo ||= r.ambiguo;
 			}
 			if (nome) {
 				const r = this.unico(await this.ldapService.buscar(`(cn=${escaparFiltroLdap(nome)})`));
 				if (r.entrada) {
-					return { id: normalizarId(r.entrada.uid!), motivo: "ldap", confirmado: true, emailLdap: r.entrada.mail };
+					return { id: normalizarId(r.entrada.uid!), motivo: "ldap", emailLdap: r.entrada.mail };
 				}
 				ambiguo ||= r.ambiguo;
 			}
 		} catch (erro) {
 			if (erro instanceof LdapIndisponivelError) {
-				return doEmail
-					? { id: doEmail, motivo: "email", confirmado: false }
-					: { id: null, motivo: "ldap_indisponivel", confirmado: false };
+				return { id: null, motivo: "ldap_indisponivel" };
 			}
 			throw erro;
 		}
 
-		return { id: null, motivo: ambiguo ? "ambiguo" : "nao_encontrado", confirmado: false };
+		return { id: null, motivo: ambiguo ? "ambiguo" : "nao_encontrado" };
 	}
 
-	/** ID digitado no formulário: com o LDAP no ar, precisa existir nele. */
+	/** ID digitado no formulário: precisa existir no LDAP (fora do ar → sem ID, com aviso). */
 	private async verificarInformado(idInformado: string): Promise<ResultadoIdUffs> {
 		const id = normalizarId(idInformado);
 		try {
@@ -181,9 +182,9 @@ export class ProvisionamentoUsuarioService {
 			if (!entrada) {
 				throw new UnprocessableEntityException({ message: `O ID UFFS ${id} não foi encontrado no LDAP.` });
 			}
-			return { id, motivo: "informado", confirmado: true, emailLdap: entrada.mail };
+			return { id, motivo: "informado", emailLdap: entrada.mail };
 		} catch (erro) {
-			if (erro instanceof LdapIndisponivelError) return { id, motivo: "informado", confirmado: false };
+			if (erro instanceof LdapIndisponivelError) return { id: null, motivo: "ldap_indisponivel" };
 			throw erro;
 		}
 	}
@@ -234,32 +235,25 @@ export class ProvisionamentoUsuarioService {
 			return resultado;
 		} catch (erro) {
 			if (erro instanceof ConflictException && resultado.motivo !== "informado") {
-				return { id: null, motivo: "em_uso", confirmado: false };
+				return { id: null, motivo: "em_uso" };
 			}
 			throw erro;
 		}
 	}
 
-	/**
-	 * Cria o usuário se não existir (sem sobrescrever nome/e-mail de um existente), marca-o
-	 * como confirmado quando o LDAP confirmou e garante grupos e cursos.
-	 */
+	/** Cria o usuário se não existir (sem sobrescrever nome/e-mail de um existente) e garante grupos e cursos. */
 	async garantirUsuario(
 		id: string,
 		dados: { nome: string | null; email: string | null },
 		grupos: number[],
 		idCurso: number | number[] | null | undefined,
 		transaction: Transaction,
-		confirmado = true,
 	): Promise<UsuarioEntity> {
-		const [usuario, criado] = await this.usuarioModel.findOrCreate({
+		const [usuario] = await this.usuarioModel.findOrCreate({
 			where: { id },
-			defaults: { id, nome: dados.nome, email: dados.email, id_confirmado: confirmado },
+			defaults: { id, nome: dados.nome, email: dados.email },
 			transaction,
 		});
-		if (!criado && confirmado && !usuario.id_confirmado) {
-			await usuario.update({ id_confirmado: true }, { transaction });
-		}
 		for (const idGrupo of grupos) {
 			await this.usuarioGrupoModel.findOrCreate({
 				where: { id_usuario: id, id_grupo: idGrupo },
@@ -278,50 +272,6 @@ export class ProvisionamentoUsuarioService {
 		return usuario;
 	}
 
-	/** Remove um usuário não confirmado que ficou sem discente/docente (ID corrigido). */
-	private async removerUsuarioOrfao(id: string, transaction: Transaction): Promise<void> {
-		const usuario = await this.usuarioModel.findByPk(id, { transaction });
-		if (!usuario || usuario.id_confirmado) return;
-		const [discentes, docentes] = await Promise.all([
-			this.dicenteModel.count({ where: { id_usuario: id }, transaction }),
-			this.docenteModel.count({ where: { id_usuario: id }, transaction }),
-		]);
-		if (discentes + docentes > 0) return;
-		await this.usuarioGrupoModel.destroy({ where: { id_usuario: id }, transaction });
-		await this.usuarioCursoModel.destroy({ where: { id_usuario: id }, transaction });
-		await usuario.destroy({ transaction });
-	}
-
-	/**
-	 * Já tem usuário: se ele não está confirmado, troca pelo ID informado (quando diferente)
-	 * ou tenta confirmá-lo no LDAP.
-	 */
-	private async revisarExistente(
-		registro: Registro,
-		transaction: Transaction,
-		idInformado?: string | null,
-	): Promise<{ resultado: ResultadoIdUffs; trocar: boolean }> {
-		const id = registro.idUsuario!;
-		const usuario = await this.usuarioModel.findByPk(id, { transaction });
-		if (!usuario || usuario.id_confirmado) {
-			return { resultado: { id, motivo: "existente", confirmado: true }, trocar: false };
-		}
-		if (idInformado?.trim() && normalizarId(idInformado) !== id) {
-			return { resultado: await this.verificarInformado(idInformado), trocar: true };
-		}
-		try {
-			const entrada = await this.buscarUid(id);
-			return entrada
-				? { resultado: { id, motivo: "existente", confirmado: true, emailLdap: entrada.mail }, trocar: false }
-				: { resultado: { id, motivo: "nao_existe_ldap", confirmado: false }, trocar: false };
-		} catch (erro) {
-			if (erro instanceof LdapIndisponivelError) {
-				return { resultado: { id, motivo: "existente", confirmado: false }, trocar: false };
-			}
-			throw erro;
-		}
-	}
-
 	/** Núcleo comum de discentes e docentes. `existente`: busca de usuário já cadastrado (docentes). */
 	private async garantirAcesso(
 		registro: Registro,
@@ -332,8 +282,7 @@ export class ProvisionamentoUsuarioService {
 		existente?: () => Promise<UsuarioEntity | null>,
 	): Promise<ResultadoIdUffs> {
 		let resultado: ResultadoIdUffs;
-		let vincular = !registro.idUsuario;
-		const anterior = registro.idUsuario;
+		const vincular = !registro.idUsuario;
 		// O front preenche o campo com o ID do e-mail: esse valor segue a regra do e-mail
 		// (se o LDAP não o tiver, busca por e-mail/nome) em vez da do ID digitado (recusado).
 		if (idInformado && normalizarId(idInformado) === this.idPeloEmail(registro.email, registro.tipo)) {
@@ -341,15 +290,14 @@ export class ProvisionamentoUsuarioService {
 		}
 
 		if (registro.idUsuario) {
-			const revisao = await this.revisarExistente(registro, transaction, idInformado);
-			resultado = revisao.resultado;
-			vincular = revisao.trocar;
+			// Já vinculado: o ID não muda (o front trava o campo); só garante grupos e cursos.
+			resultado = { id: registro.idUsuario, motivo: "existente" };
 		} else if (idInformado?.trim()) {
 			resultado = await this.verificarInformado(idInformado);
 		} else {
 			const encontrado = existente ? await existente() : null;
 			resultado = encontrado
-				? { id: encontrado.id, motivo: "existente", confirmado: encontrado.id_confirmado }
+				? { id: encontrado.id, motivo: "existente" }
 				: await this.resolverIdUffs({ email: registro.email, nome: registro.nome, tipo: registro.tipo });
 		}
 
@@ -366,12 +314,8 @@ export class ProvisionamentoUsuarioService {
 			grupos,
 			idCurso,
 			transaction,
-			resultado.confirmado,
 		);
-		if (vincular) {
-			await registro.vincular(resultado.id, transaction);
-			if (anterior && anterior !== resultado.id) await this.removerUsuarioOrfao(anterior, transaction);
-		}
+		if (vincular) await registro.vincular(resultado.id, transaction);
 		return resultado;
 	}
 
@@ -429,5 +373,73 @@ export class ProvisionamentoUsuarioService {
 				(await this.usuarioModel.findByPk(docente.codigo, { transaction })) ??
 				(docente.email ? await this.usuarioModel.findOne({ where: { email: docente.email }, transaction }) : null),
 		);
+	}
+
+	/**
+	 * Login via LDAP (que comprova o ID UFFS): vincula o discente e o docente ainda sem
+	 * usuário cujo e-mail no cadastro é um dos e-mails da pessoa no LDAP (mail ou
+	 * uffsEmailAlternativo), criando o usuário com os grupos e cursos que o cadastro indica:
+	 * discente → ESTUDANTE e os cursos dos TCCs; docente → ORIENTADOR/BANCA e os cursos dos
+	 * vínculos. Só vincula quando há um único cadastro com o e-mail e o ID ainda está livre.
+	 * Retorna se algo foi vinculado.
+	 */
+	async vincularNoLogin(uid: string, nome: string | null, emails: (string | null | undefined)[]): Promise<boolean> {
+		const id = normalizarId(uid);
+		const lista = [...new Set(emails.filter((e): e is string => Boolean(e?.trim())).map((e) => e.trim().toLowerCase()))];
+		if (!id || lista.length === 0) return false;
+		const emailLdap = lista[0];
+		const doEmail = condicao(fn("lower", fn("trim", col("email"))), { [Op.in]: lista });
+
+		return this.sequelize.transaction(async (transaction) => {
+			let vinculou = false;
+
+			const [discentes, discenteComId] = await Promise.all([
+				this.dicenteModel.findAll({ where: { id_usuario: null, [Op.and]: [doEmail] }, transaction }),
+				this.dicenteModel.count({ where: { id_usuario: id }, transaction }),
+			]);
+			if (discentes.length === 1 && discenteComId === 0) {
+				const [dicente] = discentes;
+				const tccs = await this.tccModel.findAll({
+					where: { matricula: dicente.matricula },
+					attributes: ["id_curso"],
+					transaction,
+				});
+				await this.garantirUsuario(
+					id,
+					{ nome: dicente.nome ?? nome, email: emailLdap },
+					[Permissoes.GRUPOS.ESTUDANTE],
+					tccs.map((t) => t.id_curso),
+					transaction,
+				);
+				await dicente.update({ id_usuario: id }, { transaction });
+				vinculou = true;
+			}
+
+			const [docentes, docenteComId] = await Promise.all([
+				this.docenteModel.findAll({ where: { id_usuario: null, [Op.and]: [doEmail] }, transaction }),
+				this.docenteModel.count({ where: { id_usuario: id }, transaction }),
+			]);
+			if (docentes.length === 1 && docenteComId === 0) {
+				const [docente] = docentes;
+				const [orientador, banca] = await Promise.all([
+					this.orientadorCursoModel.findAll({ where: { codigo_docente: docente.codigo }, transaction }),
+					this.bancaCursoModel.findAll({ where: { codigo_docente: docente.codigo }, transaction }),
+				]);
+				await this.garantirUsuario(
+					id,
+					{ nome: docente.nome ?? nome, email: emailLdap },
+					[
+						...(orientador.length ? [Permissoes.GRUPOS.ORIENTADOR] : []),
+						...(banca.length ? [Permissoes.GRUPOS.BANCA] : []),
+					],
+					[...orientador, ...banca].map((v) => v.id_curso),
+					transaction,
+				);
+				await docente.update({ id_usuario: id }, { transaction });
+				vinculou = true;
+			}
+
+			return vinculou;
+		});
 	}
 }

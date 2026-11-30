@@ -2,7 +2,7 @@ import { Injectable } from "@nestjs/common";
 import { InjectModel } from "@nestjs/sequelize";
 import { Op, col } from "sequelize";
 import { contemSemAcento } from "../common/busca-sem-acento";
-import { CursoEntity, DocenteEntity, UsuarioEntity } from "../database/entities";
+import { CursoEntity, DocenteEntity } from "../database/entities";
 
 const DOCENTE_ATTRS = ["codigo", "email", "nome", "sala", "siape", "externo", "instituicao", "id_usuario"];
 
@@ -17,11 +17,7 @@ export class DocentesRepository {
 	async obterTodosDocentes(): Promise<DocenteEntity[]> {
 		return this.docenteModel.findAll({
 			attributes: DOCENTE_ATTRS,
-			include: [
-				{ model: CursoEntity, as: "cursos", attributes: ["id", "codigo", "nome"], through: { attributes: [] } },
-				// Só `id_confirmado`: o cadastro marca IDs UFFS ainda não confirmados no LDAP.
-				{ model: UsuarioEntity, attributes: ["id_confirmado"], required: false },
-			],
+			include: [{ model: CursoEntity, as: "cursos", attributes: ["id", "codigo", "nome"], through: { attributes: [] } }],
 			order: [["nome", "ASC"]],
 		});
 	}

@@ -6,6 +6,7 @@ interface LdapUser {
 	uid: string;
 	cn: string;
 	mail: string;
+	uffsEmailAlternativo?: string | string[];
 }
 
 /**
@@ -23,16 +24,19 @@ export class LdapStrategy extends PassportStrategy(LdapApiStrategy, "ldapauth") 
 				bindCredentials: process.env.LDAP_BIND_CREDENTIALS || "",
 				searchBase: process.env.LDAP_SEARCH_BASE || "dc=example,dc=com",
 				searchFilter: process.env.LDAP_SEARCH_FILTER || "(uid={{username}})",
-				searchAttributes: ["uid", "cn", "mail"],
+				searchAttributes: ["uid", "cn", "mail", "uffsEmailAlternativo"],
 			},
 		});
 	}
 
-	async validate(user: LdapUser): Promise<{ id: string; nome: string; email: string }> {
+	async validate(user: LdapUser): Promise<{ id: string; nome: string; email: string; emailsAlternativos: string[] }> {
+		const alternativo = user.uffsEmailAlternativo;
 		return {
 			id: user.uid,
 			nome: user.cn,
 			email: user.mail,
+			// Usados para vincular, no login, o cadastro feito com o e-mail pessoal.
+			emailsAlternativos: (Array.isArray(alternativo) ? alternativo : alternativo ? [alternativo] : []).filter(Boolean),
 		};
 	}
 }

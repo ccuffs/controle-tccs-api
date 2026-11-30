@@ -125,9 +125,8 @@ export class DocentesService {
 
 	/**
 	 * Completa o usuário do docente interno na edição: sem usuário, usa o ID informado ou
-	 * tenta obtê-lo de novo (e-mail/LDAP); com usuário não confirmado, troca pelo ID
-	 * informado ou o confirma no LDAP. Grupos dos papéis que já tem (orientador → ORIENTADOR,
-	 * banca → BANCA) e os cursos desses vínculos.
+	 * tenta obtê-lo de novo (e-mail/LDAP), vinculando só se o LDAP o confirmar. Grupos dos
+	 * papéis que já tem (orientador → ORIENTADOR, banca → BANCA) e os cursos desses vínculos.
 	 */
 	private async completarUsuario(codigo: string, idUsuario?: string): Promise<ResultadoUsuarioDocente> {
 		return this.sequelize.transaction(async (transaction) => {
