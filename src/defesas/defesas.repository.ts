@@ -16,6 +16,7 @@ export interface FiltrosDefesas {
 	id_tcc?: string;
 	ano?: string;
 	semestre?: string;
+	membro_banca?: string;
 }
 
 export interface HorariosAdjacentes {
@@ -71,13 +72,14 @@ export class DefesasRepository {
 	) {}
 
 	async obterTodasDefesas(filtros: FiltrosDefesas): Promise<DefesaEntity[]> {
-		const { id_tcc, ano, semestre } = filtros;
-		const whereClause: Record<string, number> = {};
+		const { id_tcc, ano, semestre, membro_banca } = filtros;
+		const whereClause: Record<string, unknown> = {};
 		const includeWhere: Record<string, number> = {};
 
 		if (id_tcc) whereClause.id_tcc = parseInt(id_tcc, 10);
 		if (ano) includeWhere.ano = parseInt(ano, 10);
 		if (semestre) includeWhere.semestre = parseInt(semestre, 10);
+		if (membro_banca) whereClause.membro_banca = membro_banca;
 
 		return this.defesaModel.findAll({
 			where: whereClause,

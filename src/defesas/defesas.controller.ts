@@ -31,6 +31,7 @@ import { CriarDefesaDto } from "./dto/criar-defesa.dto";
 import { GerenciarBancaDto } from "./dto/gerenciar-banca.dto";
 import { DefesasService } from "./defesas.service";
 import { FiltrosDefesas } from "./defesas.repository";
+import { DocentesRepository } from "../docentes/docentes.repository";
 
 /** Porta de src/resources/defesa-resource.js + src/services/defesa-service.js. */
 @Controller("defesas")
@@ -39,6 +40,7 @@ export class DefesasController {
 	constructor(
 		private readonly defesasService: DefesasService,
 		private readonly permissoesService: PermissoesService,
+		private readonly docentesRepository: DocentesRepository,
 	) {}
 
 	/** Verifica propriedade do TCC; lança 403 se o discente não for dono. */
@@ -62,12 +64,19 @@ export class DefesasController {
 		);
 
 		if (!temPermissaoTotal) {
-			// Restringe ao próprio TCC do discente
+			// Verifica se é discente — restringe ao TCC próprio
 			const matricula = await this.permissoesService.buscarMatriculaDoUsuario(usuario.id as string);
-			if (!matricula) return { defesas: [] };
-			const idTcc = await this.permissoesService.buscarIdTccPorMatricula(matricula);
-			if (!idTcc) return { defesas: [] };
-			query = { ...query, id_tcc: String(idTcc) };
+			if (matricula) {
+				const idTcc = await this.permissoesService.buscarIdTccPorMatricula(matricula);
+				if (!idTcc) return { defesas: [] };
+				query = { ...query, id_tcc: String(idTcc) };
+			} else {
+				// Não é discente: verifica se é docente (orientador / membro de banca)
+				// e restringe às defesas em que participa como membro_banca
+				const docente = await this.docentesRepository.obterDocentePorUsuario(usuario.id as string);
+				if (!docente) return { defesas: [] };
+				query = { ...query, membro_banca: docente.codigo };
+			}
 		}
 
 		const defesas = await this.defesasService.obterTodasDefesas(query);
