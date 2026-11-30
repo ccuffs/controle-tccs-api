@@ -154,6 +154,8 @@ export class AuthService implements OnModuleInit {
 					descricao: grupo.descricao,
 					consulta_todos: (grupo as unknown as { consulta_todos?: unknown }).consulta_todos,
 				})),
+				// Mesmos cursos de /auth/me: a coordenação precisa deles logo após o login.
+				cursos: usuario.cursos ?? [],
 			},
 		};
 	}
