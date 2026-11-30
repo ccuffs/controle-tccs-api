@@ -1,5 +1,6 @@
 import { ConflictException, Injectable, UnprocessableEntityException } from "@nestjs/common";
 import { InjectConnection, InjectModel } from "@nestjs/sequelize";
+import * as bcrypt from "bcrypt";
 import { fn, col, Op, Sequelize, Transaction, where as condicao } from "sequelize";
 import {
 	BancaCursoEntity,
@@ -19,6 +20,8 @@ export type TipoPessoa = "discente" | "docente";
 /**
  * Origem do ID UFFS (ou por que não foi obtido):
  * - existente/informado/email/ldap: ID vinculado (confirmado no LDAP, ou usuário já existente);
+ * - nao_confirmado: discente com o LDAP indisponível — vinculado ao ID digitado ou do e-mail
+ *   institucional, sem confirmação;
  * - nao_encontrado/ambiguo/ldap_indisponivel/em_uso: cadastro fica sem usuário.
  */
 export type MotivoIdUffs =
@@ -26,6 +29,7 @@ export type MotivoIdUffs =
 	| "informado"
 	| "email"
 	| "ldap"
+	| "nao_confirmado"
 	| "nao_encontrado"
 	| "ambiguo"
 	| "ldap_indisponivel"
@@ -46,9 +50,15 @@ const DOMINIO_ID_UFFS: Record<TipoPessoa, string> = {
 
 const normalizarId = (id: string) => id.trim().toLowerCase();
 
+const BCRYPT_SALT_ROUNDS = 10;
+
 /** Mensagem para o aviso do front quando o cadastro ficou sem usuário. */
 export function avisoUsuario(r: ResultadoIdUffs): string | undefined {
-	if (r.id) return undefined;
+	if (r.id) {
+		return r.motivo === "nao_confirmado"
+			? `Usuário ${r.id} criado sem confirmação no LDAP (indisponível). Confira se o ID UFFS está correto.`
+			: undefined;
+	}
 	switch (r.motivo) {
 		case "ldap_indisponivel":
 			return "Cadastrado sem usuário: o LDAP está indisponível para confirmar o ID UFFS. Ele é vinculado no primeiro login da pessoa (se o e-mail do cadastro for o mesmo do LDAP) ou ao salvar o cadastro com o LDAP disponível.";
@@ -90,9 +100,12 @@ interface Registro {
  * coordenação/administração, com grupos e curso. O ID UFFS vem do formulário, do e-mail
  * institucional ou do LDAP (por e-mail e, por fim, pelo nome — só com resultado único).
  *
- * Regra: `dicente.id_usuario`/`docente.id_usuario` só é preenchido com um ID confirmado no
- * LDAP. Com o LDAP fora, o cadastro fica sem usuário e é vinculado no primeiro login da
- * pessoa (`vincularNoLogin`, pelo e-mail) ou ao salvar o cadastro com o LDAP disponível.
+ * Regra: `docente.id_usuario` só é preenchido com um ID confirmado no LDAP; com o LDAP fora,
+ * o cadastro fica sem usuário e é vinculado no primeiro login da pessoa (`vincularNoLogin`,
+ * pelo e-mail) ou ao salvar o cadastro com o LDAP disponível. Discente com o LDAP fora (ou
+ * desativado) recebe o usuário do ID digitado ou do e-mail institucional, sem confirmação.
+ *
+ * Todo usuário de discente tem senha para o login local: o próprio ID, com hash bcrypt.
  */
 @Injectable()
 export class ProvisionamentoUsuarioService {
@@ -229,31 +242,40 @@ export class ProvisionamentoUsuarioService {
 		resultado: ResultadoIdUffs,
 		registro: Registro,
 		transaction: Transaction,
+		digitado = resultado.motivo === "informado",
 	): Promise<ResultadoIdUffs> {
 		try {
 			await this.verificarIdLivre(resultado.id!, registro.tipo, registro.chave, transaction);
 			return resultado;
 		} catch (erro) {
-			if (erro instanceof ConflictException && resultado.motivo !== "informado") {
+			if (erro instanceof ConflictException && !digitado) {
 				return { id: null, motivo: "em_uso" };
 			}
 			throw erro;
 		}
 	}
 
-	/** Cria o usuário se não existir (sem sobrescrever nome/e-mail de um existente) e garante grupos e cursos. */
+	/**
+	 * Cria o usuário se não existir (sem sobrescrever nome/e-mail de um existente) e garante grupos
+	 * e cursos. `comSenha` (discentes): senha do login local = o próprio ID com hash bcrypt, gravada
+	 * se o usuário ainda não tiver senha.
+	 */
 	async garantirUsuario(
 		id: string,
 		dados: { nome: string | null; email: string | null },
 		grupos: number[],
 		idCurso: number | number[] | null | undefined,
 		transaction: Transaction,
+		comSenha = false,
 	): Promise<UsuarioEntity> {
 		const [usuario] = await this.usuarioModel.findOrCreate({
 			where: { id },
 			defaults: { id, nome: dados.nome, email: dados.email },
 			transaction,
 		});
+		if (comSenha && !usuario.passwd) {
+			await usuario.update({ passwd: await bcrypt.hash(id, BCRYPT_SALT_ROUNDS) }, { transaction });
+		}
 		for (const idGrupo of grupos) {
 			await this.usuarioGrupoModel.findOrCreate({
 				where: { id_usuario: id, id_grupo: idGrupo },
@@ -283,11 +305,17 @@ export class ProvisionamentoUsuarioService {
 	): Promise<ResultadoIdUffs> {
 		let resultado: ResultadoIdUffs;
 		const vincular = !registro.idUsuario;
+		const discente = registro.tipo === "discente";
 		// O front preenche o campo com o ID do e-mail: esse valor segue a regra do e-mail
 		// (se o LDAP não o tiver, busca por e-mail/nome) em vez da do ID digitado (recusado).
 		if (idInformado && normalizarId(idInformado) === this.idPeloEmail(registro.email, registro.tipo)) {
 			idInformado = null;
 		}
+
+		// Discente com o LDAP indisponível: vale, sem confirmação, o ID digitado ou o do e-mail
+		// institucional (o do e-mail, preenchido pelo front, não conta como digitado).
+		const digitado = Boolean(idInformado?.trim());
+		const semConfirmacao = digitado ? normalizarId(idInformado!) : this.idPeloEmail(registro.email, registro.tipo);
 
 		if (registro.idUsuario) {
 			// Já vinculado: o ID não muda (o front trava o campo); só garante grupos e cursos.
@@ -301,10 +329,19 @@ export class ProvisionamentoUsuarioService {
 				: await this.resolverIdUffs({ email: registro.email, nome: registro.nome, tipo: registro.tipo });
 		}
 
+		if (!resultado.id && resultado.motivo === "ldap_indisponivel" && discente && semConfirmacao) {
+			resultado = { id: semConfirmacao, motivo: "nao_confirmado" };
+		}
+
 		if (!resultado.id) return resultado;
 
 		if (vincular) {
-			const livre = await this.idLivreOuAviso(resultado, registro, transaction);
+			const livre = await this.idLivreOuAviso(
+				resultado,
+				registro,
+				transaction,
+				resultado.motivo === "informado" || (resultado.motivo === "nao_confirmado" && digitado),
+			);
 			if (!livre.id) return livre;
 		}
 
@@ -314,6 +351,7 @@ export class ProvisionamentoUsuarioService {
 			grupos,
 			idCurso,
 			transaction,
+			discente,
 		);
 		if (vincular) await registro.vincular(resultado.id, transaction);
 		return resultado;
@@ -410,6 +448,7 @@ export class ProvisionamentoUsuarioService {
 					[Permissoes.GRUPOS.ESTUDANTE],
 					tccs.map((t) => t.id_curso),
 					transaction,
+					true,
 				);
 				await dicente.update({ id_usuario: id }, { transaction });
 				vinculou = true;
