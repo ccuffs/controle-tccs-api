@@ -96,7 +96,7 @@ export class ConvitesService {
 						transaction,
 					);
 					// Virou o orientador principal: encerra os demais convites de orientação pendentes.
-					if (!orientadorExiste) await this.orientacoesRepository.encerrarConvitesPendentes(id, codigoDocente, transaction);
+					if (!orientadorExiste) await this.orientacoesRepository.registrarOrientadorNosConvites(id, codigoDocente, transaction);
 				}
 
 				try {

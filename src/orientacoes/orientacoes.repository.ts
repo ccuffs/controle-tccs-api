@@ -36,15 +36,25 @@ export class OrientacoesRepository {
 		private readonly conviteModel: typeof ConviteEntity,
 		@InjectModel(DocenteEntity)
 		private readonly docenteModel: typeof DocenteEntity,
+		@InjectModel(TrabalhoConclusaoEntity)
+		private readonly tccModel: typeof TrabalhoConclusaoEntity,
 	) {}
 
 	/**
-	 * Com o orientador principal definido, nenhum convite de orientação do TCC fica pendente:
-	 * o do próprio orientador vira aceito e os dos demais docentes são encerrados (recusados com
-	 * aviso), para que ninguém aceite depois e vire coorientador sem querer.
+	 * Orientador principal definido (aceite de convite, orientação cadastrada pela coordenação
+	 * ou discente cadastrado já com orientação): os convites de orientação do TCC refletem isso.
+	 * - o convite pendente do próprio orientador vira aceito; sem convite dele, é criado um já
+	 *   aceito (a jornada do discente segue como num aceite normal, sem travar em "Aguardar aceite");
+	 * - os pendentes dos demais docentes são encerrados (recusados com aviso), para que ninguém
+	 *   aceite depois e vire coorientador sem querer.
 	 */
-	async encerrarConvitesPendentes(idTcc: number, codigoOrientador: string, transaction: Transaction | null = null): Promise<void> {
+	async registrarOrientadorNosConvites(
+		idTcc: number,
+		codigoOrientador: string,
+		transaction: Transaction | null = null,
+	): Promise<void> {
 		const agora = new Date();
+		await this.criarConviteAceitoSeAusente(idTcc, codigoOrientador, agora, transaction);
 		const docente = await this.docenteModel.findOne({
 			attributes: ["nome"],
 			where: { codigo: codigoOrientador },
@@ -62,6 +72,39 @@ export class OrientacoesRepository {
 				mensagem_feedback: `Convite encerrado: orientação definida com ${docente?.nome ?? codigoOrientador}`,
 			},
 			{ where: { ...pendentes, codigo_docente: { [Op.ne]: codigoOrientador } }, transaction: transaction ?? undefined },
+		);
+	}
+
+	/** Convite de orientação já aceito para o orientador que não tem nenhum convite de orientação no TCC. */
+	private async criarConviteAceitoSeAusente(
+		idTcc: number,
+		codigoOrientador: string,
+		agora: Date,
+		transaction: Transaction | null,
+	): Promise<void> {
+		const t = transaction ?? undefined;
+		const tcc = await this.tccModel.findByPk(idTcc, { attributes: ["id", "fase"], transaction: t });
+		if (!tcc) return;
+		const fase = Number(tcc.fase) || 1;
+		const [deOrientacao, mesmaChave] = await Promise.all([
+			this.conviteModel.count({ where: { id_tcc: idTcc, codigo_docente: codigoOrientador, orientacao: true }, transaction: t }),
+			// Chave do convite: (id_tcc, codigo_docente, fase). Um convite de banca do mesmo docente na fase a ocupa.
+			this.conviteModel.count({ where: { id_tcc: idTcc, codigo_docente: codigoOrientador, fase }, transaction: t }),
+		]);
+		if (deOrientacao > 0 || mesmaChave > 0) return;
+		await this.conviteModel.create(
+			{
+				id_tcc: idTcc,
+				codigo_docente: codigoOrientador,
+				fase,
+				orientacao: true,
+				data_envio: agora,
+				mensagem_envio: "Orientação registrada pela coordenação",
+				aceito: true,
+				data_feedback: agora,
+				mensagem_feedback: "Orientação registrada",
+			} as Partial<ConviteEntity>,
+			{ transaction: t },
 		);
 	}
 

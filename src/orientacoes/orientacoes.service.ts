@@ -37,10 +37,10 @@ export class OrientacoesService {
 
 		if (!dados.orientador) return this.orientacoesRepository.criarOrientacao(dados);
 
-		// Orientador principal definido: encerra os convites de orientação pendentes do TCC.
+		// Orientador principal definido: convite dele aceito (criado, se não houver) e os pendentes encerrados.
 		return this.sequelize.transaction(async (transaction) => {
 			const orientacao = await this.orientacoesRepository.criarOrientacao(dados, transaction);
-			await this.orientacoesRepository.encerrarConvitesPendentes(dados.id_tcc, dados.codigo_docente, transaction);
+			await this.orientacoesRepository.registrarOrientadorNosConvites(dados.id_tcc, dados.codigo_docente, transaction);
 			return orientacao;
 		});
 	}
@@ -76,11 +76,11 @@ export class OrientacoesService {
 				throw new HttpException({ message: "Orientação não encontrada" }, 404);
 			}
 
-			// Passou a ser o orientador principal: encerra os convites de orientação pendentes do TCC.
+			// Passou a ser o orientador principal: convite dele aceito (criado, se não houver) e os pendentes encerrados.
 			if (dados.orientador) {
 				const orientacao = await this.orientacoesRepository.obterOrientacaoPorId(dados.id);
 				if (orientacao) {
-					await this.orientacoesRepository.encerrarConvitesPendentes(
+					await this.orientacoesRepository.registrarOrientadorNosConvites(
 						orientacao.id_tcc,
 						dados.codigo_docente ?? orientacao.codigo_docente,
 						transaction,

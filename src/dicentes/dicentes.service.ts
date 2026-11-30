@@ -2,6 +2,7 @@ import { HttpException, Injectable } from "@nestjs/common";
 import { InjectConnection, InjectModel } from "@nestjs/sequelize";
 import { Sequelize, Transaction } from "sequelize";
 import { DicenteEntity, OrientacaoEntity, TrabalhoConclusaoEntity } from "../database/entities";
+import { OrientacoesRepository } from "../orientacoes/orientacoes.repository";
 import { Permissoes } from "../permissoes/permissoes.enum";
 import { PermissoesService } from "../permissoes/permissoes.service";
 import { AtualizarDicenteDto } from "./dto/atualizar-dicente.dto";
@@ -46,6 +47,7 @@ export class DicentesService {
 		private readonly permissoesService: PermissoesService,
 		private readonly pdfDicentesService: PdfDicentesService,
 		private readonly provisionamento: ProvisionamentoUsuarioService,
+		private readonly orientacoesRepository: OrientacoesRepository,
 		@InjectConnection() private readonly sequelize: Sequelize,
 		@InjectModel(DicenteEntity)
 		private readonly dicenteModel: typeof DicenteEntity,
@@ -378,6 +380,15 @@ export class DicentesService {
 							} as Partial<OrientacaoEntity>,
 							{ transaction },
 						);
+						// Orientador principal: convite de orientação já aceito, para a jornada do
+						// discente seguir como num aceite normal (sem travar em "Aguardar aceite").
+						if (isOrientadorPrincipal) {
+							await this.orientacoesRepository.registrarOrientadorNosConvites(
+								tccId,
+								orientacaoData.codigo_docente,
+								transaction,
+							);
+						}
 
 						if (detalheExistente.status.includes("tcc_inserido")) {
 							detalheExistente.status = detalheExistente.status.replace(
