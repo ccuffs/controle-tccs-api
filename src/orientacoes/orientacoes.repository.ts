@@ -46,7 +46,9 @@ export class OrientacoesRepository {
 	 * - o convite pendente do próprio orientador vira aceito; sem convite dele, é criado um já
 	 *   aceito (a jornada do discente segue como num aceite normal, sem travar em "Aguardar aceite");
 	 * - os pendentes dos demais docentes são encerrados (recusados com aviso), para que ninguém
-	 *   aceite depois e vire coorientador sem querer.
+	 *   aceite depois e vire coorientador sem querer;
+	 * - TCC I ainda na etapa 0 (escolher orientador) passa para a etapa 1 (tema, título e resumo):
+	 *   com o orientador definido, não há mais o que esperar nessa etapa.
 	 */
 	async registrarOrientadorNosConvites(
 		idTcc: number,
@@ -54,7 +56,11 @@ export class OrientacoesRepository {
 		transaction: Transaction | null = null,
 	): Promise<void> {
 		const agora = new Date();
-		await this.criarConviteAceitoSeAusente(idTcc, codigoOrientador, agora, transaction);
+		const tcc = await this.tccModel.findByPk(idTcc, {
+			attributes: ["id", "fase", "etapa"],
+			transaction: transaction ?? undefined,
+		});
+		if (tcc) await this.criarConviteAceitoSeAusente(tcc, codigoOrientador, agora, transaction);
 		const docente = await this.docenteModel.findOne({
 			attributes: ["nome"],
 			where: { codigo: codigoOrientador },
@@ -73,18 +79,20 @@ export class OrientacoesRepository {
 			},
 			{ where: { ...pendentes, codigo_docente: { [Op.ne]: codigoOrientador } }, transaction: transaction ?? undefined },
 		);
+		if (tcc && Number(tcc.fase) === 1 && !Number(tcc.etapa)) {
+			await tcc.update({ etapa: 1 }, { transaction: transaction ?? undefined });
+		}
 	}
 
 	/** Convite de orientação já aceito para o orientador que não tem nenhum convite de orientação no TCC. */
 	private async criarConviteAceitoSeAusente(
-		idTcc: number,
+		tcc: TrabalhoConclusaoEntity,
 		codigoOrientador: string,
 		agora: Date,
 		transaction: Transaction | null,
 	): Promise<void> {
 		const t = transaction ?? undefined;
-		const tcc = await this.tccModel.findByPk(idTcc, { attributes: ["id", "fase"], transaction: t });
-		if (!tcc) return;
+		const idTcc = tcc.id;
 		const fase = Number(tcc.fase) || 1;
 		const [deOrientacao, mesmaChave] = await Promise.all([
 			this.conviteModel.count({ where: { id_tcc: idTcc, codigo_docente: codigoOrientador, orientacao: true }, transaction: t }),
