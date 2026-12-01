@@ -174,7 +174,15 @@ export class DicentesService {
 		return this.completarUsuario(matricula, idUsuario, idCurso);
 	}
 
-	deletarDicente(matricula: string): Promise<boolean> {
+	async deletarDicente(matricula: string): Promise<boolean> {
+		// Os TCCs referenciam o discente: em vez do erro do banco, explica por que não remove.
+		const tccs = await this.dicentesRepository.contarTrabalhosDoDicente(matricula);
+		if (tccs > 0) {
+			throw new HttpException(
+				{ message: `Não é possível remover: o discente tem ${tccs} ${tccs === 1 ? "TCC cadastrado" : "TCCs cadastrados"}.` },
+				409,
+			);
+		}
 		return this.dicentesRepository.deletarDicente(matricula);
 	}
 

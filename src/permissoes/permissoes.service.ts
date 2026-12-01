@@ -2,6 +2,7 @@ import { Injectable } from "@nestjs/common";
 import { InjectModel } from "@nestjs/sequelize";
 import {
 	BancaCursoEntity,
+	DefesaEntity,
 	DicenteEntity,
 	DocenteEntity,
 	GrupoEntity,
@@ -36,6 +37,7 @@ export class PermissoesService {
 		@InjectModel(OrientadorCursoEntity) private readonly orientadorCursoModel: typeof OrientadorCursoEntity,
 		@InjectModel(BancaCursoEntity) private readonly bancaCursoModel: typeof BancaCursoEntity,
 		@InjectModel(TemaTccEntity) private readonly temaModel: typeof TemaTccEntity,
+		@InjectModel(DefesaEntity) private readonly defesaModel: typeof DefesaEntity,
 	) {}
 
 	async buscarPermissoesDoUsuario(userId: string): Promise<PermissaoConsolidada[]> {
@@ -197,9 +199,18 @@ export class PermissoesService {
 	}
 
 	/** Cursos em que o discente tem TCC. */
+	/**
+	 * Cursos do discente: os dos TCCs e, para quem ainda não tem TCC (recém-cadastrado), os vinculados
+	 * ao usuário dele em `usuario_curso`.
+	 */
 	async cursosDoDiscente(matricula: string): Promise<number[]> {
-		const linhas = await this.tccModel.findAll({ attributes: ["id_curso"], where: { matricula }, raw: true });
-		return [...new Set((linhas as unknown as { id_curso: number }[]).map((l) => Number(l.id_curso)))];
+		const linhas = (await this.tccModel.findAll({ attributes: ["id_curso"], where: { matricula }, raw: true })) as unknown as {
+			id_curso: number;
+		}[];
+		const cursos = linhas.map((l) => Number(l.id_curso));
+		const dicente = await this.dicenteModel.findByPk(matricula, { attributes: ["id_usuario"] });
+		if (dicente?.id_usuario) cursos.push(...(await this.cursosVinculados(dicente.id_usuario)));
+		return [...new Set(cursos)];
 	}
 
 	/** Cursos em que o docente está vinculado como orientador ou banca. */
@@ -239,6 +250,18 @@ export class PermissoesService {
 			if (tcc && cursos.includes(Number(tcc.id_curso))) return true;
 		}
 		return this.docenteVinculadoAoTcc(userId, idTcc);
+	}
+
+	/** Indica se o usuário é docente membro da banca de alguma defesa do TCC (leitura do TCC na avaliação). */
+	async docenteNaBancaDoTcc(userId: string, idTcc: number): Promise<boolean> {
+		if (!Number.isInteger(idTcc)) return false;
+		const docente = await this.docenteModel.findOne({ attributes: ["codigo"], where: { id_usuario: userId } });
+		if (!docente) return false;
+		const defesa = await this.defesaModel.findOne({
+			attributes: ["id_tcc"],
+			where: { id_tcc: idTcc, membro_banca: docente.codigo },
+		});
+		return defesa !== null;
 	}
 
 	/** Indica se o usuário é docente orientador ou coorientador do TCC (consulta da jornada pelo orientador). */

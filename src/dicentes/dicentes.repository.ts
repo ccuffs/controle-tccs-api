@@ -1,5 +1,6 @@
 import { Injectable } from "@nestjs/common";
 import { InjectModel } from "@nestjs/sequelize";
+import { Op, literal } from "sequelize";
 import { aplicarDesde, periodoDesde } from "../common/periodo-desde";
 import {
 	CursoEntity,
@@ -43,7 +44,7 @@ export class DicentesRepository {
 		if (etapa) trabalhoWhere.etapa = parseInt(String(etapa), 10);
 		aplicarDesde(trabalhoWhere, periodoDesde(filtros.desde_ano, filtros.desde_semestre));
 
-		return this.dicenteModel.findAll({
+		const comTcc = await this.dicenteModel.findAll({
 			include: [
 				{
 					model: TrabalhoConclusaoEntity,
@@ -54,6 +55,32 @@ export class DicentesRepository {
 			],
 			order: [["nome", "ASC"]],
 		});
+
+		// Só o curso (escopo "Todos os cadastrados"): inclui também quem ainda não tem TCC no curso,
+		// mas tem o usuário vinculado a ele (discente recém-cadastrado pela coordenação).
+		const somenteCurso = id_curso && !ano && !semestre && !fase && !etapa && !filtros.desde_ano;
+		const idCurso = parseInt(String(id_curso), 10);
+		if (!somenteCurso || !Number.isInteger(idCurso)) return comTcc;
+
+		const jaListados = comTcc.map((d) => d.matricula);
+		const vinculados = await this.dicenteModel.findAll({
+			where: {
+				...(jaListados.length ? { matricula: { [Op.notIn]: jaListados } } : {}),
+				id_usuario: { [Op.in]: literal(`(SELECT id_usuario FROM public.usuario_curso WHERE id_curso = ${idCurso})`) },
+			},
+			include: [
+				{
+					model: TrabalhoConclusaoEntity,
+					required: false,
+					include: [{ model: CursoEntity, attributes: ["id", "nome", "codigo"] }],
+				},
+			],
+		});
+		return [...comTcc, ...vinculados].sort((a, b) => String(a.nome ?? "").localeCompare(String(b.nome ?? ""), "pt-BR"));
+	}
+
+	async contarTrabalhosDoDicente(matricula: string): Promise<number> {
+		return TrabalhoConclusaoEntity.count({ where: { matricula } });
 	}
 
 	async obterDicentePorMatricula(matricula: string): Promise<DicenteEntity | null> {

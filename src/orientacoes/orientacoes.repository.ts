@@ -206,8 +206,19 @@ export class OrientacoesRepository {
 		return linhasAfetadas > 0;
 	}
 
-	async deletarOrientacao(id: number): Promise<boolean> {
-		const deleted = await this.orientacaoModel.destroy({ where: { id } });
+	async deletarOrientacao(id: number, transaction: Transaction | null = null): Promise<boolean> {
+		const deleted = await this.orientacaoModel.destroy({ where: { id }, transaction: transaction ?? undefined });
 		return deleted > 0;
+	}
+
+	/**
+	 * Orientação principal removida pela coordenação: o convite de orientação aceito desse docente
+	 * passa a recusado (fica no histórico), para a jornada não continuar com o orientador definido.
+	 */
+	async recusarConviteDaOrientacaoRemovida(idTcc: number, codigoDocente: string, transaction: Transaction | null = null): Promise<void> {
+		await this.conviteModel.update(
+			{ aceito: false, data_feedback: new Date(), mensagem_feedback: "Orientação removida pelo professor do CCR" } as Partial<ConviteEntity>,
+			{ where: { id_tcc: idTcc, codigo_docente: codigoDocente, orientacao: true, aceito: true }, transaction: transaction ?? undefined },
+		);
 	}
 }

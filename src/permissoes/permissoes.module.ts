@@ -2,6 +2,7 @@ import { Module } from "@nestjs/common";
 import { SequelizeModule } from "@nestjs/sequelize";
 import {
 	BancaCursoEntity,
+	DefesaEntity,
 	DicenteEntity,
 	DocenteEntity,
 	GrupoEntity,
@@ -29,6 +30,7 @@ import { PermissoesService } from "./permissoes.service";
 			OrientadorCursoEntity,
 			BancaCursoEntity,
 			TemaTccEntity,
+			DefesaEntity,
 		])],
 	providers: [PermissoesRepository, PermissoesService],
 	exports: [PermissoesService],

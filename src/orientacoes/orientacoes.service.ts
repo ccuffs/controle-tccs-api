@@ -90,7 +90,15 @@ export class OrientacoesService {
 		});
 	}
 
-	deletarOrientacao(id: number): Promise<boolean> {
-		return this.orientacoesRepository.deletarOrientacao(id);
+	async deletarOrientacao(id: number): Promise<boolean> {
+		if (!Number.isInteger(id)) return false; // rota herdada sem :id
+		const orientacao = await this.orientacoesRepository.obterOrientacaoPorId(id);
+		if (!orientacao) return false;
+		return this.sequelize.transaction(async (transaction) => {
+			if (orientacao.orientador) {
+				await this.orientacoesRepository.recusarConviteDaOrientacaoRemovida(orientacao.id_tcc, orientacao.codigo_docente, transaction);
+			}
+			return this.orientacoesRepository.deletarOrientacao(id, transaction);
+		});
 	}
 }

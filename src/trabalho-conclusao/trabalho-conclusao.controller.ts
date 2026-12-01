@@ -132,12 +132,14 @@ export class TrabalhoConclusaoController {
 			throw new HttpException({ message: "Trabalho de conclusão não encontrado" }, 404);
 		}
 
-		// Equipe: coordenação só nos próprios cursos (administrador em todos) e orientador/coorientadores do TCC.
-		const liberado = await this.permissoesService.podeVerTccDaEquipe(
-			usuario.id as string,
-			Number(id),
-			Permissoes.TRABALHO_CONCLUSAO.VISUALIZAR_TODOS,
-		);
+		// Equipe: coordenação só nos próprios cursos (administrador em todos), orientador/coorientadores do
+		// TCC e, só para leitura, os membros da banca (veem o parecer na avaliação).
+		const liberado =
+			(await this.permissoesService.podeVerTccDaEquipe(
+				usuario.id as string,
+				Number(id),
+				Permissoes.TRABALHO_CONCLUSAO.VISUALIZAR_TODOS,
+			)) || (await this.permissoesService.docenteNaBancaDoTcc(usuario.id as string, Number(id)));
 
 		if (!liberado) {
 			const minhaMatricula = await this.exigirMatricula(usuario.id as string);

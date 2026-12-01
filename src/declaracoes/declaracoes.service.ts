@@ -90,6 +90,17 @@ async function converterImagemParaBase64(caminhoImagem: string): Promise<string>
 	}
 }
 
+
+/**
+ * Trecho que segue o nome do docente nas declarações (", SIAPE 123", ", da Instituição X"...).
+ * Sem SIAPE, o trecho some em vez de sair "SIAPE undefined" ou "SIAPE ,".
+ */
+function trechoSiape(siape: unknown, instituicaoExterna: string | null = null): string {
+	const numero = siape === null || siape === undefined ? "" : String(siape).trim();
+	const partes = [numero ? `SIAPE ${numero}` : "", instituicaoExterna ? `da Instituição ${instituicaoExterna}` : ""].filter(Boolean);
+	return partes.length ? `, ${partes.join(", ")}` : "";
+}
+
 @Injectable()
 export class DeclaracoesService {
 	constructor(private readonly declaracoesRepository: DeclaracoesRepository) {}
@@ -181,15 +192,7 @@ export class DeclaracoesService {
 
 		let htmlPreenchido = templateHtml
 			.replace(/#docente#/g, dados.nome_docente || "")
-			.replace(/SIAPE #numSIAPE#/g, () => {
-				if (dados.externo) {
-					if (dados.siape_docente) {
-						return `SIAPE ${dados.siape_docente}, da Instituição ${dados.instituicao || "Externa"}`;
-					}
-					return `da Instituição ${dados.instituicao || "Externa"}`;
-				}
-				return `SIAPE ${dados.siape_docente}`;
-			})
+			.replace(/, SIAPE #numSIAPE#/g, () => trechoSiape(dados.siape_docente, dados.externo ? dados.instituicao || "Externa" : null))
 			.replace(/#tccFase#/g, faseDescricao)
 			.replace(/#nomeAluno#/g, formatarNomeProprio(dados.nome_dicente))
 			.replace(/#anoSemestre#/g, `${dados.ano}/${dados.semestre}`)
@@ -259,7 +262,7 @@ export class DeclaracoesService {
 
 		return templateHtml
 			.replace(/#docente#/g, dados.nome_docente || "")
-			.replace(/#numSIAPE#/g, String(dados.siape_docente ?? ""))
+			.replace(/, SIAPE #numSIAPE#/g, () => trechoSiape(dados.siape_docente))
 			.replace(/#linhasTabela#/g, linhasTabela)
 			.replace(/#nomeCoordenador#/g, dados.nome_coordenador || "")
 			.replace(/#nomeCurso#/g, dados.nome_curso || "")
