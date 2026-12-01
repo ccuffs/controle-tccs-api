@@ -20,6 +20,14 @@ export class UsuarioEntity extends Model {
 	@Column(DataType.STRING)
 	declare passwd: string | null;
 
+	/** Login de quem criou a linha (ou "db:<usuário>"); preenchido pelo trigger registrar_autor_alteracao. */
+	@Column({ type: DataType.STRING(100), allowNull: true })
+	declare createdBy: string | null;
+
+	/** Login de quem alterou a linha por último (ou "db:<usuário>"); preenchido pelo trigger. */
+	@Column({ type: DataType.STRING(100), allowNull: true })
+	declare updatedBy: string | null;
+
 	@BelongsToMany(() => CursoEntity, {
 		through: () => UsuarioCursoEntity,
 		foreignKey: "id_usuario",

@@ -46,6 +46,14 @@ export class DocenteDisponibilidadeBancaEntity extends Model {
 	// nenhuma define `as`, então o Sequelize usa o alias padrão "OfertaTcc" nas 4 e cada
 	// declaração sobrescreve a anterior (só a última, por "fase", fica de fato acessível
 	// via include). Os nomes de propriedade abaixo são só para leitura no TS.
+	/** Login de quem criou a linha (ou "db:<usuário>"); preenchido pelo trigger registrar_autor_alteracao. */
+	@Column({ type: DataType.STRING(100), allowNull: true })
+	declare createdBy: string | null;
+
+	/** Login de quem alterou a linha por último (ou "db:<usuário>"); preenchido pelo trigger. */
+	@Column({ type: DataType.STRING(100), allowNull: true })
+	declare updatedBy: string | null;
+
 	@BelongsTo(() => OfertaTccEntity, { foreignKey: { name: "ano", field: "ano" }, targetKey: "ano", constraints: false })
 	declare ofertaTccPorAno?: NonAttribute<OfertaTccEntity>;
 

@@ -1,6 +1,7 @@
 import { Module } from "@nestjs/common";
 import { ConfigModule, ConfigService } from "@nestjs/config";
 import { SequelizeModule } from "@nestjs/sequelize";
+import { gravarAutorNaConexao } from "../common/auditoria/autor-na-conexao";
 import { ENTITIES } from "./entities";
 
 /**
@@ -30,6 +31,8 @@ import { ENTITIES } from "./entities";
 				models: ENTITIES,
 				autoLoadModels: true,
 				synchronize: false,
+				// Autor das escritas ("createdBy"/"updatedBy"): ver src/common/auditoria.
+				hooks: { afterPoolAcquire: gravarAutorNaConexao },
 			}),
 		}),
 	],

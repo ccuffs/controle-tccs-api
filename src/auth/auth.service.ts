@@ -1,6 +1,7 @@
 import { Injectable, Logger, OnModuleInit } from "@nestjs/common";
 import { JwtService } from "@nestjs/jwt";
 import passport from "passport";
+import { definirUsuarioAuditoria } from "../common/auditoria/contexto-auditoria";
 import { UsuarioEntity } from "../database/entities";
 import { PermissoesService } from "../permissoes/permissoes.service";
 import { ProvisionamentoUsuarioService } from "../usuarios/provisionamento-usuario.service";
@@ -98,6 +99,8 @@ export class AuthService implements OnModuleInit {
 			}
 
 			const dadosLdap = await this.autenticarLdap(userId, senha);
+			// Ainda não há req.user: as escritas do login ("createdBy"/"updatedBy") são do próprio usuário.
+			definirUsuarioAuditoria(dadosLdap.id);
 
 			// Lazy binding: o login no LDAP comprova o ID UFFS, então o discente/docente sem
 			// usuário com o mesmo e-mail é vinculado aqui (cadastrado com o LDAP fora do ar, ou
@@ -126,6 +129,7 @@ export class AuthService implements OnModuleInit {
 		}
 
 		const usuario = await this.localStrategy.validate(userId, senha);
+		definirUsuarioAuditoria(usuario.id as string);
 
 		// Lazy binding para login local também (mesmo comportamento do fluxo LDAP).
 		if (usuario.email) {
