@@ -1,6 +1,6 @@
 import { HttpException, Injectable } from "@nestjs/common";
 import { InjectConnection, InjectModel } from "@nestjs/sequelize";
-import { Sequelize, Transaction } from "sequelize";
+import { QueryTypes, Sequelize, Transaction } from "sequelize";
 import { DicenteEntity, OrientacaoEntity, TrabalhoConclusaoEntity } from "../database/entities";
 import { OrientacoesRepository } from "../orientacoes/orientacoes.repository";
 import { Permissoes } from "../permissoes/permissoes.enum";
@@ -183,7 +183,33 @@ export class DicentesService {
 				409,
 			);
 		}
-		return this.dicentesRepository.deletarDicente(matricula);
+		return this.sequelize.transaction(async (transaction) => {
+			const dicente = await this.dicenteModel.findByPk(matricula, { transaction });
+			if (!dicente) return false;
+			const idUsuario = dicente.id_usuario;
+			await dicente.destroy({ transaction });
+			if (idUsuario) await this.removerUsuarioSoDeDiscente(idUsuario, transaction);
+			return true;
+		});
+	}
+
+	/**
+	 * Remove o usuário do discente apagado quando ele não tem outro papel: só o grupo ESTUDANTE,
+	 * sem cadastro de docente e sem outro discente ligado a ele. Leva junto grupos e cursos.
+	 */
+	private async removerUsuarioSoDeDiscente(idUsuario: string, transaction: Transaction): Promise<void> {
+		const consultar = <T extends object>(sql: string) =>
+			this.sequelize.query<T>(sql, { replacements: { id: idUsuario }, transaction, type: QueryTypes.SELECT });
+		const grupos = await consultar<{ id_grupo: number }>("SELECT id_grupo FROM public.usuario_grupo WHERE id_usuario = :id");
+		if (grupos.some((g) => Number(g.id_grupo) !== Permissoes.GRUPOS.ESTUDANTE)) return;
+		const outros = await consultar<{ n: number }>(
+			"SELECT (SELECT count(*) FROM public.docente WHERE id_usuario = :id) + (SELECT count(*) FROM public.dicente WHERE id_usuario = :id) AS n",
+		);
+		if (Number(outros[0]?.n ?? 0) > 0) return;
+		for (const tabela of ["usuario_grupo", "usuario_curso"]) {
+			await this.sequelize.query(`DELETE FROM public.${tabela} WHERE id_usuario = :id`, { replacements: { id: idUsuario }, transaction });
+		}
+		await this.sequelize.query("DELETE FROM public.usuario WHERE id = :id", { replacements: { id: idUsuario }, transaction });
 	}
 
 	/**

@@ -186,10 +186,9 @@ export class TrabalhoConclusaoController {
 			}
 		}
 
-		const trabalhoAtualizado = await this.trabalhoConclusaoService.atualizarTrabalhoConclusao(
-			Number(id),
-			dadosAtualizados,
-		);
+		const papel = temPermissaoTotal ? "equipe" : docenteDoTcc ? "docente" : "discente";
+		const permitidos = await this.trabalhoConclusaoService.filtrarCamposPorPapel(Number(id), dadosAtualizados, papel);
+		const trabalhoAtualizado = await this.trabalhoConclusaoService.atualizarTrabalhoConclusao(Number(id), permitidos);
 
 		if (!trabalhoAtualizado) {
 			throw new HttpException({ message: "Trabalho de conclusão não encontrado" }, 404);

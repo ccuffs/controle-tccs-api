@@ -211,6 +211,11 @@ export class DefesasService {
 			throw new HttpException({ message: "Apenas o orientador do TCC pode adicionar membros externos" }, 403);
 		}
 
+		// Confere antes de cadastrar o externo novo: se a banca já tem externo, nada é gravado.
+		if (await this.defesasRepository.bancaTemMembroExterno(dados.id_tcc, Number(dados.fase))) {
+			throw new HttpException({ message: "Já existe um membro externo nesta banca" }, 400);
+		}
+
 		let codigoDocente = dados.docente.codigo;
 
 		if (!codigoDocente) {

@@ -461,6 +461,15 @@ export class DefesasRepository {
 		}
 	}
 
+	/** Indica se a banca da fase já tem um membro externo. */
+	async bancaTemMembroExterno(id_tcc: number, fase: number): Promise<boolean> {
+		const existente = await this.defesaModel.findOne({
+			where: { id_tcc, fase, orientador: false },
+			include: [{ model: DocenteEntity, as: "membroBanca", where: { externo: true }, required: true }],
+		});
+		return existente !== null;
+	}
+
 	async adicionarMembroExterno(dados: {
 		id_tcc: number;
 		fase: number;
