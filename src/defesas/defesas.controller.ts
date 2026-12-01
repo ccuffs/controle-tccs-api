@@ -221,12 +221,14 @@ export class DefesasController {
 		@Res() res: Response,
 		@UsuarioAtual() usuario: UsuarioEntity,
 	) {
-		const temPermissaoTotal = await this.permissoesService.usuarioTemPermissaoId(
+		// Equipe (coordenação nos próprios cursos, orientador/coorientadores do TCC) ou o discente dono.
+		const liberado = await this.permissoesService.podeVerTccDaEquipe(
 			usuario.id as string,
+			Number(idTcc),
 			Permissoes.TRABALHO_CONCLUSAO.VISUALIZAR_TODOS,
 		);
 
-		if (!temPermissaoTotal) {
+		if (!liberado) {
 			await this.exigirPropriedadeTcc(Number(idTcc), usuario.id as string);
 		}
 
@@ -238,12 +240,14 @@ export class DefesasController {
 	@EscopoCurso({ tcc: ["params.id_tcc"] })
 	@RequerPermissao(Permissoes.TRABALHO_CONCLUSAO.VISUALIZAR, Permissoes.TRABALHO_CONCLUSAO.VISUALIZAR_TODOS)
 	async listarMembrosExternosTcc(@Param("id_tcc") idTcc: string, @UsuarioAtual() usuario: UsuarioEntity) {
-		const temPermissaoTotal = await this.permissoesService.usuarioTemPermissaoId(
+		// Equipe (coordenação nos próprios cursos, orientador/coorientadores do TCC) ou o discente dono.
+		const liberado = await this.permissoesService.podeVerTccDaEquipe(
 			usuario.id as string,
+			Number(idTcc),
 			Permissoes.TRABALHO_CONCLUSAO.VISUALIZAR_TODOS,
 		);
 
-		if (!temPermissaoTotal) {
+		if (!liberado) {
 			await this.exigirPropriedadeTcc(Number(idTcc), usuario.id as string);
 		}
 
