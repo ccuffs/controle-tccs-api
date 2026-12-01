@@ -1,6 +1,6 @@
 import { Injectable } from "@nestjs/common";
 import { InjectConnection, InjectModel } from "@nestjs/sequelize";
-import { Sequelize } from "sequelize";
+import { Sequelize, Transaction } from "sequelize";
 import {
 	ConviteEntity,
 	CursoEntity,
@@ -299,6 +299,37 @@ export class DefesasRepository {
 		}
 	}
 
+	/**
+	 * Deixa o convite de banca do docente aceito com a mensagem informada: atualiza o existente
+	 * (inclusive um recusado) ou cria um novo. Evita violar a chave (id_tcc, codigo_docente, fase).
+	 */
+	private async garantirConviteBancaAceito(
+		id_tcc: number,
+		codigo_docente: string,
+		fase: number,
+		mensagem: string,
+		dataAtual: string,
+		transaction: Transaction,
+	): Promise<void> {
+		const existente = await this.conviteModel.findOne({ where: { id_tcc, codigo_docente, fase }, transaction });
+		const dados = {
+			data_envio: dataAtual,
+			mensagem_envio: mensagem,
+			data_feedback: dataAtual,
+			aceito: true,
+			mensagem_feedback: mensagem,
+			orientacao: false,
+		} as unknown as Partial<ConviteEntity>;
+
+		if (existente) {
+			await existente.update(dados, { transaction });
+			return;
+		}
+		await this.conviteModel.create({ id_tcc, codigo_docente, fase, ...dados } as unknown as Partial<ConviteEntity>, {
+			transaction,
+		});
+	}
+
 	async gerenciarBancaDefesa(dados: DadosGerenciarBanca): Promise<{
 		sucesso: boolean;
 		membros_adicionados: number;
@@ -342,20 +373,7 @@ export class DefesasRepository {
 					const conviteExistente = convites_banca_existentes?.find((c) => c.codigo_docente === membroNovo);
 
 					if (!conviteExistente || conviteExistente.aceito === false) {
-						await this.conviteModel.create(
-							{
-								id_tcc,
-								codigo_docente: membroNovo,
-								fase: Number(fase),
-								data_envio: dataAtual,
-								mensagem_envio: mensagemPadrao,
-								data_feedback: dataAtual,
-								aceito: true,
-								mensagem_feedback: mensagemPadrao,
-								orientacao: false,
-							} as unknown as Partial<ConviteEntity>,
-							{ transaction: t },
-						);
+						await this.garantirConviteBancaAceito(id_tcc, membroNovo, Number(fase), mensagemPadrao, dataAtual, t);
 					}
 
 					await this.defesaModel.create(
@@ -405,20 +423,8 @@ export class DefesasRepository {
 
 						const mensagemAlteracao = `Alteração de banca informada pelo professor do CCR de ${membro_antigo} para ${membro_novo}`;
 
-						await this.conviteModel.create(
-							{
-								id_tcc,
-								codigo_docente: membro_novo,
-								fase: Number(fase),
-								data_envio: dataAtual,
-								mensagem_envio: mensagemAlteracao,
-								data_feedback: dataAtual,
-								aceito: true,
-								mensagem_feedback: mensagemAlteracao,
-								orientacao: false,
-							} as unknown as Partial<ConviteEntity>,
-							{ transaction: t },
-						);
+						// O laço de membros novos pode já ter criado o convite do novo membro: atualiza em vez de duplicar.
+						await this.garantirConviteBancaAceito(id_tcc, membro_novo, Number(fase), mensagemAlteracao, dataAtual, t);
 					}
 				}
 			}

@@ -171,7 +171,12 @@ export class TrabalhoConclusaoController {
 			Permissoes.TRABALHO_CONCLUSAO.VISUALIZAR_TODOS,
 		);
 
-		if (!temPermissaoTotal) {
+		// Além do próprio discente, orientador e coorientadores do TCC gravam (parecer, aprovação,
+		// etapa e conteúdo), com a mesma regra da leitura.
+		const docenteDoTcc =
+			!temPermissaoTotal && (await this.permissoesService.docenteVinculadoAoTcc(usuario.id as string, Number(id)));
+
+		if (!temPermissaoTotal && !docenteDoTcc) {
 			const minhaMatricula = await this.exigirMatricula(usuario.id as string);
 			const pertence = await this.permissoesService.verificarPropriedadeTcc(Number(id), minhaMatricula);
 			if (!pertence) {
