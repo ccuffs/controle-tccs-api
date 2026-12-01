@@ -48,7 +48,9 @@
     "migrate:undo": "npx sequelize-cli db:migrate:undo",
     "migrate:status": "npx sequelize-cli db:migrate:status",
     "fix:tccs-fase2": "node scripts/corrigir-tccs-fase1-fase2.js",
-    "fix:tccs-fase2:dry-run": "node scripts/corrigir-tccs-fase1-fase2.js --dry-run"
+    "fix:tccs-fase2:dry-run": "node scripts/corrigir-tccs-fase1-fase2.js --dry-run",
+    "fix:aprovacao-notas": "node scripts/sincronizar-aprovacao-notas.js",
+    "fix:aprovacao-notas:dry-run": "node scripts/sincronizar-aprovacao-notas.js --dry-run"
   },
   "devDependencies": {
     "@nestjs/cli": "^11.0.24",
