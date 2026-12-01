@@ -12,6 +12,9 @@ import {
 	TrabalhoConclusaoEntity,
 } from "../database/entities";
 
+/** Média mínima para aprovação na defesa (mesma regra da ata). */
+const MEDIA_APROVACAO = 6;
+
 export interface FiltrosDefesas {
 	id_tcc?: string;
 	ano?: string;
@@ -135,6 +138,26 @@ export class DefesasRepository {
 
 		const [linhasAfetadas] = await this.defesaModel.update(dadosDefesa, { where: whereClause });
 		return linhasAfetadas > 0;
+	}
+
+	/**
+	 * Grava a aprovação da fase (aprovado_projeto na 1, aprovado_tcc na 2) a partir das notas:
+	 * com todos os membros avaliados, aprova se a média for 6,0 ou mais e reprova se for menor
+	 * (mesma regra da ata). Com nota faltando, não altera nada.
+	 */
+	async sincronizarAprovacaoPelasNotas(idTcc: number, fases?: number[]): Promise<void> {
+		const defesas = await this.defesaModel.findAll({ where: { id_tcc: idTcc }, attributes: ["fase", "avaliacao"] });
+		const fasesAlvo = fases ?? [...new Set(defesas.map((d) => Number(d.fase)))];
+
+		for (const fase of fasesAlvo) {
+			const daFase = defesas.filter((d) => Number(d.fase) === fase);
+			const notas = daFase.map((d) => d.avaliacao).filter((n): n is number => n !== null && n !== undefined);
+			if (daFase.length === 0 || notas.length < daFase.length) continue;
+
+			const media = notas.reduce((soma, n) => soma + Number(n), 0) / notas.length;
+			const campo = fase === 2 ? "aprovado_tcc" : "aprovado_projeto";
+			await this.trabalhoConclusaoModel.update({ [campo]: media >= MEDIA_APROVACAO }, { where: { id: idTcc } });
+		}
 	}
 
 	async registrarAvaliacaoDefesa(idTcc: number, avaliacao: number): Promise<boolean> {

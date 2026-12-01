@@ -127,13 +127,20 @@ export class DefesasService {
 		await this.defesasRepository.criarDefesa(formData);
 	}
 
+	/** Ao lançar uma nota, a aprovação da fase é gravada assim que todos os membros tiverem avaliado. */
 	async atualizarDefesa(idTcc: number, membroBanca: string, formData: AtualizarDefesaDto): Promise<boolean> {
 		const fase = formData.fase ?? null;
-		return this.defesasRepository.atualizarDefesa(idTcc, membroBanca, formData as unknown as Partial<DefesaEntity>, fase);
+		const atualizou = await this.defesasRepository.atualizarDefesa(idTcc, membroBanca, formData as unknown as Partial<DefesaEntity>, fase);
+		if (atualizou && formData.avaliacao !== undefined) {
+			await this.defesasRepository.sincronizarAprovacaoPelasNotas(idTcc, fase !== null ? [Number(fase)] : undefined);
+		}
+		return atualizou;
 	}
 
-	registrarAvaliacaoDefesa(idTcc: number, avaliacao: number): Promise<boolean> {
-		return this.defesasRepository.registrarAvaliacaoDefesa(idTcc, avaliacao);
+	async registrarAvaliacaoDefesa(idTcc: number, avaliacao: number): Promise<boolean> {
+		const atualizou = await this.defesasRepository.registrarAvaliacaoDefesa(idTcc, avaliacao);
+		if (atualizou) await this.defesasRepository.sincronizarAprovacaoPelasNotas(idTcc);
+		return atualizou;
 	}
 
 	async deletarDefesa(idTcc: number, membroBanca: string, fase: number) {
