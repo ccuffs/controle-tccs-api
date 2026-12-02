@@ -2,6 +2,7 @@ import { AllowNull, BelongsTo, Column, HasMany, Model, PrimaryKey, Table, DataTy
 import type { NonAttribute } from "sequelize";
 import { TrabalhoConclusaoEntity } from "./trabalho-conclusao.entity";
 import { UsuarioEntity } from "./usuario.entity";
+import { formatarNomeProprio } from "../../common/nome-proprio";
 
 @Table({
 	modelName: "Dicente", tableName: "dicente", schema: "public", timestamps: true })
@@ -11,8 +12,15 @@ export class DicenteEntity extends Model {
 	@Column(DataType.BIGINT)
 	declare matricula: string;
 
+	/** Gravado como nome próprio ("Sophia Silveira Marques"), como o dos docentes, venha do
+	 * cadastro, da edição ou da importação por PDF (que traz o nome em maiúsculas). */
 	@AllowNull(false)
-	@Column(DataType.STRING)
+	@Column({
+		type: DataType.STRING,
+		set(this: DicenteEntity, valor: string | null) {
+			this.setDataValue("nome", formatarNomeProprio(valor));
+		},
+	})
 	declare nome: string;
 
 	@AllowNull(false)

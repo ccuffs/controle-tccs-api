@@ -7,6 +7,7 @@ import {
 	DeclaracoesRepository,
 	FiltrosDeclaracoes,
 } from "./declaracoes.repository";
+import { formatarNomeProprio } from "../common/nome-proprio";
 
 function obterNomeMes(numeroMes: number): string {
 	const meses = [
@@ -19,47 +20,6 @@ function obterNomeMes(numeroMes: number): string {
 function obterDescricaoFase(fase: number): string {
 	const fases: Record<number, string> = { 0: "Orientação", 1: "TCC I", 2: "TCC II" };
 	return fases[fase] || `Fase ${fase}`;
-}
-
-/** Partículas/preposições que permanecem em minúsculas (exceto no início). */
-const PARTICULAS_PT = new Set([
-	"a", "as", "o", "os", "e",
-	"de", "da", "do", "das", "dos",
-	"em", "na", "no", "nas", "nos",
-	"para", "com", "por", "sob", "sobre",
-	"entre", "sem", "ao", "aos", "à", "às",
-	"pela", "pelo", "pelas", "pelos",
-]);
-
-function capitalizarPalavra(palavra: string): string {
-	return palavra
-		.split("-")
-		.map((parte) => {
-			if (!parte) return parte;
-			const idxApostrofe = parte.search(/['’]/);
-			if (idxApostrofe >= 0 && idxApostrofe < parte.length - 1) {
-				const prefixo = parte.slice(0, idxApostrofe + 1).toLowerCase();
-				const resto = parte.slice(idxApostrofe + 1);
-				return prefixo + resto.charAt(0).toLocaleUpperCase("pt-BR") + resto.slice(1).toLocaleLowerCase("pt-BR");
-			}
-			return parte.charAt(0).toLocaleUpperCase("pt-BR") + parte.slice(1).toLocaleLowerCase("pt-BR");
-		})
-		.join("-");
-}
-
-/** Ex.: "JOÃO DA SILVA" → "João da Silva"; títulos seguem a mesma regra. */
-function formatarNomeProprio(texto: string | null | undefined): string {
-	if (!texto?.trim()) return texto || "";
-
-	return texto
-		.trim()
-		.split(/\s+/)
-		.map((palavra, index) => {
-			const lower = palavra.toLocaleLowerCase("pt-BR");
-			if (index > 0 && PARTICULAS_PT.has(lower)) return lower;
-			return capitalizarPalavra(palavra);
-		})
-		.join(" ");
 }
 
 async function converterImagemParaBase64(caminhoImagem: string): Promise<string> {
@@ -194,9 +154,9 @@ export class DeclaracoesService {
 			.replace(/#docente#/g, dados.nome_docente || "")
 			.replace(/, SIAPE #numSIAPE#/g, () => trechoSiape(dados.siape_docente, dados.externo ? dados.instituicao || "Externa" : null))
 			.replace(/#tccFase#/g, faseDescricao)
-			.replace(/#nomeAluno#/g, formatarNomeProprio(dados.nome_dicente))
+			.replace(/#nomeAluno#/g, formatarNomeProprio(dados.nome_dicente) ?? "")
 			.replace(/#anoSemestre#/g, `${dados.ano}/${dados.semestre}`)
-			.replace(/#tituloTcc#/g, formatarNomeProprio(dados.titulo_tcc))
+			.replace(/#tituloTcc#/g, formatarNomeProprio(dados.titulo_tcc) ?? "")
 			.replace(/#nomeCoordenador#/g, dados.nome_coordenador || "")
 			.replace(/#nomeCurso#/g, dados.nome_curso || "")
 			.replace(/#numSIAPECoordenador#/g, String(dados.siape_coordenador ?? ""))
@@ -251,8 +211,8 @@ export class DeclaracoesService {
 				}
 
 				return `<tr>
-					<td>${this.escaparHtml(formatarNomeProprio(estudante.nome_dicente))}</td>
-					<td>${this.escaparHtml(formatarNomeProprio(estudante.titulo_tcc))}</td>
+					<td>${this.escaparHtml(formatarNomeProprio(estudante.nome_dicente) ?? "")}</td>
+					<td>${this.escaparHtml(formatarNomeProprio(estudante.titulo_tcc) ?? "")}</td>
 					<td class="col-fase">${this.escaparHtml(obterDescricaoFase(estudante.fase))}</td>
 					<td class="col-periodo">${estudante.ano}/${estudante.semestre}</td>
 					<td>${dataDefesa}</td>
