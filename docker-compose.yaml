@@ -3,20 +3,20 @@ version: "3.9"
 services:
   controle-tccs-api:
     build: ./controle-tccs-api
-    container_name: controle-tccs-api-hom
-    image: controle-tccs-api-hom:latest
+    container_name: controle-tccs-api
+    image: controle-tccs-api:latest
     restart: unless-stopped
     ports:
       - "5001:5001"
     env_file:
       - controle-tccs-api/.env
-    networks:
-      - tccs-tst-net
+    volumes:
+      - ./controle-tccs-api/uploads:/app/uploads
 
   controle-tccs-front:
     build: ./controle-tccs-front
-    container_name: controle-tccs-front-hom
-    image: controle-tccs-front-hom:latest
+    container_name: controle-tccs-front
+    image: controle-tccs-front:latest
     ports:
       - "5000:80"
     restart: unless-stopped
@@ -24,12 +24,5 @@ services:
       - controle-tccs-front/.env
     depends_on:
       - controle-tccs-api
-    networks:
-      - tccs-tst-net
-
-networks:
-  tccs-tst-net:
-    driver: bridge
-    ipam:
-       config:
-        - subnet: 172.30.102.0/24
+    volumes:
+      - ./controle-tccs-api/uploads:/app/uploads
