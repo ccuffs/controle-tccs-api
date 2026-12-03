@@ -44,14 +44,19 @@ export class ConvitesController {
 			Permissoes.CONVITE.VISUALIZAR_TODOS,
 		);
 
-		// Convites de um TCC: a equipe só vê os dos próprios cursos (administrador, todos) ou dos próprios orientandos.
-		// Sem `id_tcc` (todos os convites), só a coordenação, limitada ao curso pelo EscopoCursoGuard: o orientador
-		// também tem CONVITE.VISUALIZAR_TODOS e veria os convites de todos os cursos.
+		// O orientador também tem CONVITE.VISUALIZAR_TODOS, mas fica nos próprios orientandos:
+		// - com `id_tcc`: a coordenação vê os TCCs dos próprios cursos (administrador, todos) e o
+		//   orientador/coorientador, os TCCs que orienta;
+		// - sem `id_tcc` (todos os convites): só a coordenação, limitada ao curso pelo EscopoCursoGuard.
+		const coordenacao = temPermissaoTotal && (await this.permissoesService.ehCoordenacaoOuAdmin(usuario.id as string));
+		const idTcc = Number(query.id_tcc);
 		const equipeLiberada =
 			temPermissaoTotal &&
 			(query.id_tcc
-				? await this.permissoesService.podeVerTccDaEquipe(usuario.id as string, Number(query.id_tcc), Permissoes.CONVITE.VISUALIZAR_TODOS)
-				: await this.permissoesService.ehCoordenacaoOuAdmin(usuario.id as string));
+				? coordenacao
+					? await this.permissoesService.podeVerTccDaEquipe(usuario.id as string, idTcc, Permissoes.CONVITE.VISUALIZAR_TODOS)
+					: await this.permissoesService.docenteVinculadoAoTcc(usuario.id as string, idTcc)
+				: coordenacao);
 
 		if (!equipeLiberada) {
 			// Restringe aos convites dos TCCs do próprio discente
