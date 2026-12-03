@@ -48,6 +48,21 @@ export class DashboardController {
 		return this.dashboardService.buscarDefesasAgendadas(await this.escopo.aplicar(usuario.id as string, query));
 	}
 
+	/**
+	 * Agenda de defesas para o discente: todas as defesas dos cursos dele no período, só com dados
+	 * públicos (data, local, discente, título, orientador e avaliadores; sem notas nem matrículas).
+	 */
+	@Get("agenda-defesas")
+	@RequerGrupo(Permissoes.GRUPOS.ESTUDANTE)
+	async agendaDefesasDiscente(@Query() query: FiltrosDashboardDto, @UsuarioAtual() usuario: UsuarioEntity) {
+		const { cursos, matricula } = await this.escopo.cursosDoDiscente(usuario.id as string, query.id_curso);
+		return this.dashboardService.buscarAgendaDefesasPublica(
+			{ ano: query.ano, semestre: query.semestre, fase: query.fase, incluir_historico: "true" },
+			cursos,
+			matricula,
+		);
+	}
+
 	@Get("tcc-por-etapa")
 	@EscopoCurso({ consultaPorCurso: true })
 	async contarTccPorEtapa(@Query() query: FiltrosDashboardDto, @UsuarioAtual() usuario: UsuarioEntity) {

@@ -699,6 +699,29 @@ export class DashboardService {
 	}
 
 	/**
+	 * Agenda de defesas vista pelo discente: as defesas dos cursos dele, só com dados públicos.
+	 * Avaliadores que recusaram o convite não aparecem; `propria` marca a defesa do próprio discente.
+	 */
+	async buscarAgendaDefesasPublica(filtros: FiltrosDashboardDto, cursos: number[], matricula: string) {
+		const resultado = await this.buscarDefesasAgendadas(filtros, { agendaGeral: true, cursos });
+		const itens = resultado.itens.map((d) => ({
+			chave: `${d.id_tcc}-${d.fase}-${d.data_hora}`,
+			data: d.data,
+			hora: d.hora,
+			fase: d.fase,
+			fase_label: d.fase_label,
+			fase_descricao: d.fase_descricao,
+			estudante: d.estudante,
+			titulo: d.titulo,
+			local: d.local,
+			orientador: d.orientador,
+			avaliadores: d.membros.filter((m) => m.papel === "banca" && m.confirmacao !== "recusado").map((m) => m.nome),
+			propria: d.matricula === matricula,
+		}));
+		return { ano: resultado.ano, semestre: resultado.semestre, total: itens.length, itens };
+	}
+
+	/**
 	 * Discentes com pendência de convite de banca (mesma regra do acompanhamento de
 	 * orientações): têm orientador, já chegaram à etapa de convite da banca da fase e
 	 * têm menos de 2 convites válidos. `prazo` = início do período de defesas da oferta.

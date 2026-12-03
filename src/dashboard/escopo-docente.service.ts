@@ -37,6 +37,22 @@ export class EscopoDocenteService {
 	 * (ORIENTADOR ou PROFESSOR) vê as defesas dos cursos em que orienta ou compõe banca, com
 	 * `codigo_docente` só para marcar a própria participação. Quem só participa de bancas não tem acesso.
 	 */
+	/**
+	 * Agenda de defesas do discente: cursos em que ele tem TCC (ou vínculo) e a matrícula, para
+	 * marcar a própria defesa. Com `id_curso` de outro curso, nega.
+	 */
+	async cursosDoDiscente(idUsuario: string, idCurso?: string): Promise<{ cursos: number[]; matricula: string }> {
+		const matricula = await this.permissoesService.buscarMatriculaDoUsuario(idUsuario);
+		if (!matricula) {
+			throw new HttpException({ message: "Usuário não está vinculado a um discente" }, 403);
+		}
+		const cursos = await this.permissoesService.cursosDoDiscente(matricula);
+		if (idCurso && !cursos.includes(Number(idCurso))) {
+			throw new HttpException({ message: "Permissão negada: recurso de outro curso" }, 403);
+		}
+		return { cursos: idCurso ? [Number(idCurso)] : cursos, matricula: String(matricula) };
+	}
+
 	async aplicarAgendaGeral(
 		idUsuario: string,
 		filtros: FiltrosDashboardDto,
