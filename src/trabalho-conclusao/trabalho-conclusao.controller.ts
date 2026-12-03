@@ -151,6 +151,17 @@ export class TrabalhoConclusaoController {
 		return { trabalho };
 	}
 
+	/**
+	 * O discente só cria ou move o TCC para um curso seu (TCCs anteriores ou `usuario_curso`).
+	 * Sem nenhum curso conhecido (cadastro incompleto), não há como conferir e segue liberado.
+	 */
+	private async exigirCursoDoDiscente(matricula: string, idCurso: unknown): Promise<void> {
+		const cursos = await this.permissoesService.cursosDoDiscente(matricula);
+		if (cursos.length > 0 && !cursos.includes(Number(idCurso))) {
+			throw new HttpException({ message: "Permissão negada: recurso de outro curso" }, 403);
+		}
+	}
+
 	@Post()
 	@EscopoCurso({ curso: ["body.id_curso"] })
 	@HttpCode(HttpStatus.CREATED)
@@ -167,6 +178,7 @@ export class TrabalhoConclusaoController {
 			if (String(dadosTrabalho.matricula) !== String(minhaMatricula)) {
 				throw new HttpException({ message: "Permissão negada: recurso pertence a outro usuário" }, 403);
 			}
+			await this.exigirCursoDoDiscente(minhaMatricula, dadosTrabalho.id_curso);
 		}
 
 		const trabalho = await this.trabalhoConclusaoService.criarTrabalhoConclusao(dadosTrabalho);
@@ -200,6 +212,9 @@ export class TrabalhoConclusaoController {
 		}
 
 		const papel = temPermissaoTotal ? "equipe" : docenteDoTcc ? "docente" : "discente";
+		if (papel === "discente" && dadosAtualizados.id_curso !== undefined && dadosAtualizados.id_curso !== null) {
+			await this.exigirCursoDoDiscente(await this.exigirMatricula(usuario.id as string), dadosAtualizados.id_curso);
+		}
 		const permitidos = await this.trabalhoConclusaoService.filtrarCamposPorPapel(Number(id), dadosAtualizados, papel);
 		const trabalhoAtualizado = await this.trabalhoConclusaoService.atualizarTrabalhoConclusao(Number(id), permitidos);
 

@@ -85,19 +85,6 @@ export class OrientacoesController {
 	@EscopoCurso({ orientacao: ["params.id"] })
 	@RequerPermissao(Permissoes.ORIENTACAO.DELETAR)
 	async deletaOrientacaoPorId(@Param("id") id: string) {
-		return this.deletar(id);
-	}
-
-	// Rota herdada de orientacoes-resource.js: aponta para o mesmo handler que só lê
-	// `:id`, e essa rota não declara `:id` — `id` sempre vem undefined aqui, igual ao
-	// legado (o endpoint sempre responde "Orientação não encontrada").
-	@Delete(":codigo/:matricula")
-	@RequerPermissao(Permissoes.ORIENTACAO.DELETAR)
-	async deletaOrientacaoPorCodigoMatricula() {
-		return this.deletar(undefined);
-	}
-
-	private async deletar(id: string | undefined) {
 		const sucesso = await this.orientacoesService.deletarOrientacao(Number(id));
 
 		if (!sucesso) {

@@ -1,6 +1,7 @@
 import { Injectable } from "@nestjs/common";
 import { TrabalhoConclusaoEntity } from "../database/entities";
 import { OfertasTccService } from "../ofertas-tcc/ofertas-tcc.service";
+import { PermissoesService } from "../permissoes/permissoes.service";
 import { AtualizarTrabalhoConclusaoDto } from "./dto/atualizar-trabalho-conclusao.dto";
 import { CriarTrabalhoConclusaoDto } from "./dto/criar-trabalho-conclusao.dto";
 import { FiltrosTrabalhoConclusao, TrabalhoConclusaoRepository } from "./trabalho-conclusao.repository";
@@ -10,6 +11,7 @@ export class TrabalhoConclusaoService {
 	constructor(
 		private readonly trabalhoConclusaoRepository: TrabalhoConclusaoRepository,
 		private readonly ofertasTccService: OfertasTccService,
+		private readonly permissoesService: PermissoesService,
 	) {}
 
 	obterTodosTrabalhosConclusao(filtros: FiltrosTrabalhoConclusao): Promise<TrabalhoConclusaoEntity[]> {
@@ -24,22 +26,33 @@ export class TrabalhoConclusaoService {
 		return this.trabalhoConclusaoRepository.buscarPorDiscente(matricula);
 	}
 
-	/** Porta de `buscarTrabalhoPorDiscenteOfertaAtual` (trabalho-conclusao-service.js). */
+	/**
+	 * Porta de `buscarTrabalhoPorDiscenteOfertaAtual` (trabalho-conclusao-service.js). A oferta atual
+	 * é a de cada curso do discente (TCCs e `usuario_curso`), não a última oferta de qualquer curso.
+	 */
 	async buscarPorDiscenteOfertaAtual(matricula: string): Promise<TrabalhoConclusaoEntity | null> {
-		const ultimaOferta = await this.ofertasTccService.obterUltimaOfertaTcc();
+		const cursos = await this.permissoesService.cursosDoDiscente(matricula);
+		const ofertas = (
+			await Promise.all((cursos.length ? cursos : [undefined]).map((c) => this.ofertasTccService.obterUltimaOfertaTcc(c)))
+		).filter((o): o is NonNullable<typeof o> => o !== null);
 
-		if (!ultimaOferta) {
+		if (ofertas.length === 0) {
 			throw new Error("Nenhuma oferta TCC encontrada no sistema");
 		}
 
 		// O período tem uma oferta por fase (TCC I e TCC II), mas a "última oferta" é uma linha só:
 		// busca o TCC do discente no período, em qualquer fase (antes, quem estava no TCC II recebia 404).
-		return this.trabalhoConclusaoRepository.buscarPorDiscenteNoPeriodo(
-			matricula,
-			ultimaOferta.ano,
-			ultimaOferta.semestre,
-			Number(ultimaOferta.id_curso),
-		);
+		ofertas.sort((a, b) => b.ano - a.ano || b.semestre - a.semestre);
+		for (const oferta of ofertas) {
+			const trabalho = await this.trabalhoConclusaoRepository.buscarPorDiscenteNoPeriodo(
+				matricula,
+				oferta.ano,
+				oferta.semestre,
+				Number(oferta.id_curso),
+			);
+			if (trabalho) return trabalho;
+		}
+		return null;
 	}
 
 	async criarTrabalhoConclusao(dados: CriarTrabalhoConclusaoDto): Promise<TrabalhoConclusaoEntity> {

@@ -80,7 +80,16 @@ export class OfertasTccService {
 		return this.ofertasTccRepository.buscarOfertasAtivas(anoAtual - 1);
 	}
 
-	obterUltimaOfertaTcc(): Promise<OfertaTccEntity | null> {
-		return this.ofertasTccRepository.buscarUltimaOfertaTcc();
+	/**
+	 * Última oferta até o período atual (do curso, se informado). Sem nenhuma até o período atual,
+	 * cai na mais recente que existir (comportamento anterior), para não deixar o front sem oferta.
+	 */
+	async obterUltimaOfertaTcc(idCurso?: number): Promise<OfertaTccEntity | null> {
+		const atual = await this.anoSemestreService.calcularAnoSemestreAtual();
+		const curso = idCurso && Number.isInteger(idCurso) ? idCurso : undefined;
+		return (
+			(await this.ofertasTccRepository.buscarUltimaOfertaTcc({ idCurso: curso, ate: atual })) ??
+			(await this.ofertasTccRepository.buscarUltimaOfertaTcc({ idCurso: curso }))
+		);
 	}
 }

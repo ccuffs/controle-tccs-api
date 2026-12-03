@@ -1,6 +1,7 @@
 import { Injectable } from "@nestjs/common";
 import { InjectModel } from "@nestjs/sequelize";
 import { Op, WhereOptions } from "sequelize";
+import { condicaoAte, type PeriodoDesde } from "../common/periodo-desde";
 import { CursoEntity, OfertaTccEntity, TrabalhoConclusaoEntity } from "../database/entities";
 
 const includeCurso = [{ model: CursoEntity, attributes: ["id", "nome", "codigo"] }];
@@ -65,7 +66,19 @@ export class OfertasTccRepository {
 		});
 	}
 
-	async buscarUltimaOfertaTcc(): Promise<OfertaTccEntity | null> {
-		return this.ofertaTccModel.findOne({ include: includeCurso, order: ordemPadrao });
+	/**
+	 * Oferta mais recente, opcionalmente só de um curso e só até um período (inclusive): uma
+	 * oferta futura já aberta não passa a ser a "atual".
+	 */
+	async buscarUltimaOfertaTcc(filtro: { idCurso?: number; ate?: PeriodoDesde } = {}): Promise<OfertaTccEntity | null> {
+		const condicoes: WhereOptions[] = [];
+		if (filtro.idCurso) condicoes.push({ id_curso: filtro.idCurso });
+		const ate = condicaoAte(filtro.ate ?? null);
+		if (ate) condicoes.push(ate);
+		return this.ofertaTccModel.findOne({
+			where: condicoes.length ? { [Op.and]: condicoes } : {},
+			include: includeCurso,
+			order: ordemPadrao,
+		});
 	}
 }

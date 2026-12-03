@@ -5,6 +5,9 @@ import { PermissoesGuard } from "../common/guards/permissoes.guard";
 import { Permissoes } from "../permissoes/permissoes.enum";
 import { FiltrosOfertaTcc, OfertasTccService } from "./ofertas-tcc.service";
 import { EscopoCurso } from "../common/escopo-curso/escopo-curso";
+import { UsuarioAtual } from "../common/decorators/usuario-atual.decorator";
+import { UsuarioEntity } from "../database/entities";
+import { PermissoesService } from "../permissoes/permissoes.service";
 
 /**
  * Porta de src/resources/ofertas-tcc-resource.js. Só as 2 rotas que o resource legado
@@ -16,7 +19,10 @@ import { EscopoCurso } from "../common/escopo-curso/escopo-curso";
 @Controller("ofertas-tcc")
 @UseGuards(JwtAuthGuard, PermissoesGuard)
 export class OfertasTccController {
-	constructor(private readonly ofertasTccService: OfertasTccService) {}
+	constructor(
+		private readonly ofertasTccService: OfertasTccService,
+		private readonly permissoesService: PermissoesService,
+	) {}
 
 	@Get()
 	@EscopoCurso({ consultaPorCurso: true })
@@ -26,10 +32,24 @@ export class OfertasTccController {
 		return { ofertas };
 	}
 
+	/**
+	 * Última oferta até o período atual. `?id_curso=` limita ao curso; sem ele, usa o curso do
+	 * usuário quando há um só vínculo em `usuario_curso` (senão, a última de qualquer curso).
+	 */
 	@Get("ultima")
+	@EscopoCurso({ curso: ["query.id_curso"] })
 	@RequerPermissao(Permissoes.OFERTA_TCC.VISUALIZAR, Permissoes.OFERTA_TCC.VISUALIZAR_TODAS)
-	async buscarUltimaOfertaTcc() {
-		const ultimaOferta = await this.ofertasTccService.obterUltimaOfertaTcc();
+	async buscarUltimaOfertaTcc(@Query("id_curso") idCursoQuery: string | undefined, @UsuarioAtual() usuario: UsuarioEntity) {
+		let idCurso = idCursoQuery ? Number(idCursoQuery) : undefined;
+		if (idCurso !== undefined && !Number.isInteger(idCurso)) {
+			throw new HttpException({ message: "Dados inválidos: id_curso." }, 400);
+		}
+		if (idCurso === undefined) {
+			const cursos = await this.permissoesService.cursosDoUsuario(usuario.id as string);
+			if (cursos.length === 1) idCurso = cursos[0];
+		}
+
+		const ultimaOferta = await this.ofertasTccService.obterUltimaOfertaTcc(idCurso);
 
 		if (!ultimaOferta) {
 			throw new HttpException({ message: "Nenhuma oferta TCC encontrada" }, 404);

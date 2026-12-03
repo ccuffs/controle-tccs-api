@@ -121,20 +121,6 @@ export class TemasTccController {
 		return { message: "Atualizado com sucesso!" };
 	}
 
-	@Patch(":id/vagas")
-	@EscopoCurso({ tema: ["params.id"] })
-	@RequerPermissao(Permissoes.TEMA_TCC.EDITAR)
-	async atualizaVagasTemaTcc(@Param("id") id: string, @Body("vagas") vagas: number, @UsuarioAtual() usuario: UsuarioEntity) {
-		await this.exigirProprioDocente(usuario, [], Number(id));
-		const sucesso = await this.temasTccService.atualizarVagasTemaTcc(Number(id), vagas);
-
-		if (!sucesso) {
-			throw new HttpException({ error: "Tema TCC não encontrado" }, 404);
-		}
-
-		return { message: "Vagas atualizadas com sucesso!" };
-	}
-
 	@Patch("docente/:codigo_docente/curso/:id_curso/vagas")
 	@EscopoCurso({ curso: ["params.id_curso"], proprioDocente: ["params.codigo_docente"] })
 	@RequerPermissao(Permissoes.TEMA_TCC.EDITAR)

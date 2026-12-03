@@ -22,6 +22,12 @@ export function condicaoDesde(desde: PeriodoDesde | null): WhereOptions | null {
 	return { [Op.or]: [{ ano: { [Op.gt]: desde.ano } }, { ano: desde.ano, semestre: { [Op.gte]: desde.semestre } }] };
 }
 
+/** Condição "período <= ate" sobre as colunas ano/semestre (ex.: ofertas até o período atual). */
+export function condicaoAte(ate: PeriodoDesde | null): WhereOptions | null {
+	if (!ate) return null;
+	return { [Op.or]: [{ ano: { [Op.lt]: ate.ano } }, { ano: ate.ano, semestre: { [Op.lte]: ate.semestre } }] };
+}
+
 /** Acrescenta a condição "a partir de" a um where (sem sobrescrever outras condições). */
 export function aplicarDesde(where: Record<string | symbol, unknown>, desde: PeriodoDesde | null): void {
 	const condicao = condicaoDesde(desde);

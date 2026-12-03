@@ -183,6 +183,11 @@ export class PermissoesService {
 		return this.cursosVinculados(userId);
 	}
 
+	/** Cursos vinculados ao usuário em `usuario_curso`. */
+	cursosDoUsuario(userId: string): Promise<number[]> {
+		return this.cursosVinculados(userId);
+	}
+
 	private async cursosVinculados(userId: string): Promise<number[]> {
 		const linhas = await this.usuarioCursoModel.findAll({ attributes: ["id_curso"], where: { id_usuario: userId }, raw: true });
 		return [...new Set((linhas as unknown as { id_curso: number }[]).map((l) => Number(l.id_curso)))];

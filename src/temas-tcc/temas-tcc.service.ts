@@ -38,7 +38,7 @@ export class TemasTccService {
 
 	private async calcularFaseVigente(idCurso: string, anoAtual: number, semestreAtual: number): Promise<number> {
 		try {
-			const ultimaOferta = await this.ofertasTccService.obterUltimaOfertaTcc();
+			const ultimaOferta = await this.ofertasTccService.obterUltimaOfertaTcc(parseInt(idCurso, 10));
 			if (
 				ultimaOferta &&
 				Number(ultimaOferta.id_curso) === parseInt(idCurso, 10) &&
@@ -130,10 +130,6 @@ export class TemasTccService {
 
 	atualizarTemaTcc(dados: AtualizarTemaTccDto): Promise<boolean> {
 		return this.temasTccRepository.atualizarTemaTcc(dados.id, dados);
-	}
-
-	atualizarVagasTemaTcc(id: number, vagas: number): Promise<boolean> {
-		return this.temasTccRepository.atualizarVagasTemaTcc(id, vagas);
 	}
 
 	deletarTemaTcc(id: number): Promise<boolean> {

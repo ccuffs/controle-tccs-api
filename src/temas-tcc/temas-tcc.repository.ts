@@ -127,17 +127,6 @@ export class TemasTccRepository {
 		return linhasAfetadas > 0;
 	}
 
-	/** `vagas` não existe como coluna em TemaTcc (nem no model, nem na migration) — este
-	 * update é um no-op silencioso, replicando fielmente o comportamento (já quebrado)
-	 * de temaTccRepository.atualizarVagasTemaTcc no legado. O conceito real de vagas por
-	 * oferta fica em DocenteOferta (ver criarOuAtualizarOfertaDocente). */
-	async atualizarVagasTemaTcc(id: number, vagas: number): Promise<boolean> {
-		const [linhasAfetadas] = await this.temaTccModel.update({ vagas } as unknown as Partial<TemaTccEntity>, {
-			where: { id },
-		});
-		return linhasAfetadas > 0;
-	}
-
 	async deletarTemaTcc(id: number): Promise<boolean> {
 		const deleted = await this.temaTccModel.destroy({ where: { id } });
 		return deleted > 0;
