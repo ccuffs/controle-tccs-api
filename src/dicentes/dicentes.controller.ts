@@ -185,24 +185,26 @@ export class DicentesController {
 		const caminhoArquivo = file?.path;
 		const { ano, semestre, fase, id_curso, codigo_docente, orientador } = body;
 
-		// Coordenação só importa para os próprios cursos (o corpo multipart só existe depois dos guards).
-		const escopo = await this.permissoesService.cursosDaCoordenacao(usuario.id as string);
-		if (escopo !== null && id_curso && !escopo.includes(Number(id_curso))) {
-			throw new HttpException({ message: "Permissão negada: recurso de outro curso" }, 403);
-		}
-
-		if (!caminhoArquivo) {
-			throw new HttpException({ message: "Nenhum arquivo PDF fornecido" }, 400);
-		}
-
-		if (!ano || !semestre || !fase || !id_curso) {
-			throw new HttpException(
-				{ message: "Parâmetros obrigatórios não fornecidos: ano, semestre, fase e id_curso são necessários" },
-				400,
-			);
-		}
-
+		// O multer grava o arquivo antes do método rodar: ele sai em qualquer resposta, também nas
+		// recusas de escopo e de parâmetros (antes ficava no disco).
 		try {
+			// Coordenação só importa para os próprios cursos (o corpo multipart só existe depois dos guards).
+			const escopo = await this.permissoesService.cursosDaCoordenacao(usuario.id as string);
+			if (escopo !== null && id_curso && !escopo.includes(Number(id_curso))) {
+				throw new HttpException({ message: "Permissão negada: recurso de outro curso" }, 403);
+			}
+
+			if (!caminhoArquivo) {
+				throw new HttpException({ message: "Nenhum arquivo PDF fornecido" }, 400);
+			}
+
+			if (!ano || !semestre || !fase || !id_curso) {
+				throw new HttpException(
+					{ message: "Parâmetros obrigatórios não fornecidos: ano, semestre, fase e id_curso são necessários" },
+					400,
+				);
+			}
+
 			const dicentes = await this.dicentesService.processarPDFDicentes(caminhoArquivo);
 
 			if (dicentes.length === 0) {
@@ -226,8 +228,6 @@ export class DicentesController {
 				orientacaoData,
 			);
 
-			fs.unlinkSync(caminhoArquivo);
-
 			return {
 				message: "PDF processado com sucesso",
 				totalEncontrados: dicentes.length,
@@ -237,26 +237,23 @@ export class DicentesController {
 				orientacoesIncluidas: !!codigo_docente,
 			};
 		} catch (error) {
-			try {
-				fs.unlinkSync(caminhoArquivo);
-			} catch {
-				// arquivo já removido/inacessível, ignora igual ao legado
-			}
-
 			if (error instanceof HttpException) {
 				throw error;
 			}
-
-			const detalheErro = (error as Error)?.message || String(error);
+			// O detalhe (mensagens do parser, do banco, caminhos) fica só no log do servidor.
 			console.error("Erro ao processar PDF de dicentes:", error);
-
 			throw new HttpException(
-				{
-					message: `Erro interno do servidor ao processar PDF: ${detalheErro}`,
-					erro: detalheErro,
-				},
+				{ message: "Erro ao processar o PDF. Confira se é a lista de alunos exportada do sistema acadêmico." },
 				500,
 			);
+		} finally {
+			if (caminhoArquivo) {
+				try {
+					fs.unlinkSync(caminhoArquivo);
+				} catch {
+					// arquivo já removido/inacessível
+				}
+			}
 		}
 	}
 }

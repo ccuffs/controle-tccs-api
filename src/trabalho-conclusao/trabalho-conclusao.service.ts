@@ -1,4 +1,4 @@
-import { Injectable } from "@nestjs/common";
+import { HttpException, Injectable } from "@nestjs/common";
 import { TrabalhoConclusaoEntity } from "../database/entities";
 import { OfertasTccService } from "../ofertas-tcc/ofertas-tcc.service";
 import { PermissoesService } from "../permissoes/permissoes.service";
@@ -81,14 +81,56 @@ export class TrabalhoConclusaoService {
 			Object.entries(dados).filter(([campo, valor]) => valor !== undefined && permitidos.includes(campo as keyof AtualizarTrabalhoConclusaoDto)),
 		) as AtualizarTrabalhoConclusaoDto;
 
-		if (papel === "discente" && dados.aprovado_projeto === true) {
+		if (papel === "discente") {
 			const atual = await this.trabalhoConclusaoRepository.obterTrabalhoConclusaoPorId(id);
-			const jaAprovado = Boolean(atual?.aprovado_projeto);
-			const temProjetoAprovado =
-				jaAprovado || (atual ? await this.trabalhoConclusaoRepository.existeProjetoAprovado(String(atual.matricula)) : false);
-			if (temProjetoAprovado) filtrados.aprovado_projeto = true;
+			if (!atual) return filtrados; // o update não acha a linha e a rota responde 404
+
+			// Mudança de período, curso ou fase (o front reenvia os valores atuais nas demais gravações).
+			const camposPeriodo = ["ano", "semestre", "id_curso", "fase"] as const;
+			if (camposPeriodo.some((c) => filtrados[c] !== undefined && Number(filtrados[c]) !== Number(atual[c]))) {
+				await this.exigirPeriodoDoDiscente(
+					{
+						ano: filtrados.ano ?? atual.ano,
+						semestre: filtrados.semestre ?? atual.semestre,
+						id_curso: filtrados.id_curso ?? atual.id_curso,
+						fase: filtrados.fase ?? atual.fase,
+					},
+					String(atual.matricula),
+					Boolean(atual.aprovado_projeto), // o próprio TCC aprovado no projeto segue para o TCC II
+				);
+			}
+
+			if (dados.aprovado_projeto === true) {
+				const temProjetoAprovado =
+					Boolean(atual.aprovado_projeto) || (await this.trabalhoConclusaoRepository.existeProjetoAprovado(String(atual.matricula)));
+				if (temProjetoAprovado) filtrados.aprovado_projeto = true;
+			}
 		}
 		return filtrados;
+	}
+
+	/**
+	 * O discente só cria o TCC, ou o leva (continuar no TCC II, importar o anterior), na oferta atual
+	 * do curso, e só fica no TCC II com o projeto (TCC I) aprovado. Sem isso, ele mudaria o próprio
+	 * TCC para qualquer período ou fase pelo console.
+	 */
+	async exigirPeriodoDoDiscente(
+		alvo: { ano: number; semestre: number; id_curso: number; fase: number },
+		matricula: string,
+		projetoAprovado = false,
+	): Promise<void> {
+		const negar = (motivo: string) => {
+			throw new HttpException({ message: `Permissão negada: ${motivo}` }, 403);
+		};
+		const oferta = await this.ofertasTccService.obterUltimaOfertaTcc(Number(alvo.id_curso));
+		if (!oferta || Number(oferta.id_curso) !== Number(alvo.id_curso) || oferta.ano !== Number(alvo.ano) || oferta.semestre !== Number(alvo.semestre)) {
+			negar("o TCC só pode ficar na oferta atual do curso");
+		}
+		const fase = Number(alvo.fase);
+		if (fase !== 1 && fase !== 2) negar("fase inválida");
+		if (fase === 2 && !projetoAprovado && !(await this.trabalhoConclusaoRepository.existeProjetoAprovado(matricula))) {
+			negar("o TCC II exige o projeto (TCC I) aprovado");
+		}
 	}
 
 	async atualizarTrabalhoConclusao(

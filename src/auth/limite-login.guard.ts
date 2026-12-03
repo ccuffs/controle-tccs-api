@@ -10,12 +10,32 @@ export const LIMITE_LOGIN: ThrottlerOptions = {
 };
 
 /**
- * Limita as tentativas de login contra força bruta de senha (LDAP ou local). Conta por ID UFFS
- * informado, não por IP: atrás de um proxy todos os acessos chegariam com o mesmo IP e um único
- * usuário bloquearia o login de todos.
+ * Tentativas de login por IP, somando todos os IDs: 100 a cada 5 minutos; ao passar disso, 5 minutos
+ * de bloqueio. Fecha a força bruta que troca de ID a cada tentativa (o limite por ID não a pega).
+ * O teto é alto porque um laboratório ou a rede do campus sai com um IP só para muita gente.
+ * Atrás de proxy reverso depende de TRUST_PROXY (como a agenda pública): sem ele, `req.ip` é o do
+ * proxy e o limite valeria para todos os acessos juntos.
+ */
+export const LIMITE_LOGIN_IP: ThrottlerOptions = {
+	name: "login-ip",
+	limit: 100,
+	ttl: 5 * 60_000,
+	blockDuration: 5 * 60_000,
+	getTracker: (req: Record<string, unknown>) => `login-ip:${String(req.ip ?? "")}`,
+};
+
+/**
+ * Limita as tentativas de login contra força bruta de senha (LDAP ou local), por ID UFFS informado
+ * (LIMITE_LOGIN) e por IP (LIMITE_LOGIN_IP). O limite por ID não depende do IP: atrás de um proxy mal
+ * configurado, todos chegariam com o mesmo IP, e por isso o teto por IP é bem mais alto.
  */
 @Injectable()
 export class LimiteLoginGuard extends ThrottlerGuard {
+	async onModuleInit(): Promise<void> {
+		await super.onModuleInit();
+		this.throttlers = [LIMITE_LOGIN, LIMITE_LOGIN_IP] as typeof this.throttlers;
+	}
+
 	protected async getTracker(req: Record<string, unknown>): Promise<string> {
 		const corpo = req.body as { userId?: unknown } | undefined;
 		const userId = typeof corpo?.userId === "string" ? corpo.userId.trim().toLowerCase() : "";

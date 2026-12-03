@@ -44,9 +44,18 @@ export interface EventoCalendario {
 	descricao?: string;
 }
 
-/** Escapa texto de propriedade (barra invertida, ponto e vírgula, vírgula e quebras de linha). */
+/**
+ * Escapa texto de propriedade (barra invertida, ponto e vírgula, vírgula e quebras de linha). Um `\r`
+ * sozinho também vira `\n` e os demais caracteres de controle saem: no texto cru, encerrariam a linha
+ * e permitiriam injetar propriedades ou eventos no calendário (o título vem do discente).
+ */
 function escaparTexto(valor: string): string {
-	return valor.replace(/\\/g, "\\\\").replace(/;/g, "\\;").replace(/,/g, "\\,").replace(/\r?\n/g, "\\n");
+	return valor
+		.replace(/\\/g, "\\\\")
+		.replace(/;/g, "\\;")
+		.replace(/,/g, "\\,")
+		.replace(/\r\n|\r|\n/g, "\\n")
+		.replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f]/g, "");
 }
 
 /** Quebra linhas com mais de 75 octetos (continuação começa com espaço), sem partir caracteres. */

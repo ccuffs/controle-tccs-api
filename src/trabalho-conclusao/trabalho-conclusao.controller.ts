@@ -179,6 +179,7 @@ export class TrabalhoConclusaoController {
 				throw new HttpException({ message: "Permissão negada: recurso pertence a outro usuário" }, 403);
 			}
 			await this.exigirCursoDoDiscente(minhaMatricula, dadosTrabalho.id_curso);
+			await this.trabalhoConclusaoService.exigirPeriodoDoDiscente(dadosTrabalho, minhaMatricula);
 		}
 
 		const trabalho = await this.trabalhoConclusaoService.criarTrabalhoConclusao(dadosTrabalho);

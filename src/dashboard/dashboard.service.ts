@@ -14,6 +14,15 @@ interface OfertaAlvo {
 	semestre: number;
 }
 
+/**
+ * Listas por docente (orientandos, bancas aceitas, docentes sem disponibilidade): fora da
+ * coordenação, o EscopoDocenteService fixa `codigo_docente` no docente logado e só a linha dele
+ * volta. Sem isso, orientador e banca viam contagens, SIAPE e e-mail de todos os docentes.
+ */
+function apenasDoDocente(codigo: unknown, codigoDocente: unknown): boolean {
+	return codigoDocente === undefined || codigoDocente === null || codigoDocente === "" || String(codigo) === String(codigoDocente);
+}
+
 @Injectable()
 export class DashboardService {
 	constructor(
@@ -369,10 +378,12 @@ export class DashboardService {
 			}
 		}
 
-		const itens = Array.from(docentesMap.values()).sort((a, b) => {
-			if (b.quantidade !== a.quantidade) return b.quantidade - a.quantidade;
-			return String(a.nome).localeCompare(String(b.nome));
-		});
+		const itens = Array.from(docentesMap.values())
+			.filter((item) => apenasDoDocente(item.codigo_docente, filtros.codigo_docente))
+			.sort((a, b) => {
+				if (b.quantidade !== a.quantidade) return b.quantidade - a.quantidade;
+				return String(a.nome).localeCompare(String(b.nome));
+			});
 
 		return {
 			ano: anoAlvo,
@@ -416,10 +427,12 @@ export class DashboardService {
 			}
 		}
 
-		const itens = Array.from(docentesMap.values()).sort((a, b) => {
-			if (b.quantidade !== a.quantidade) return b.quantidade - a.quantidade;
-			return String(a.nome).localeCompare(String(b.nome));
-		});
+		const itens = Array.from(docentesMap.values())
+			.filter((item) => apenasDoDocente(item.codigo_docente, filtros.codigo_docente))
+			.sort((a, b) => {
+				if (b.quantidade !== a.quantidade) return b.quantidade - a.quantidade;
+				return String(a.nome).localeCompare(String(b.nome));
+			});
 
 		return {
 			ano: anoAlvo,
@@ -886,7 +899,9 @@ export class DashboardService {
 			conviteIncludeTcc,
 		);
 
-		const codigosComConvite = new Set(docentesComConvite.map((d) => d.codigo_docente));
+		const codigosComConvite = new Set(
+			docentesComConvite.map((d) => d.codigo_docente).filter((c) => apenasDoDocente(c, filtros.codigo_docente)),
+		);
 
 		if (codigosComConvite.size === 0) {
 			return { ano: anoAlvo, semestre: semestreAlvo, fase: fase ? parseInt(fase, 10) : undefined, id_curso: id_curso ? parseInt(id_curso, 10) : undefined, total: 0, itens: [] };

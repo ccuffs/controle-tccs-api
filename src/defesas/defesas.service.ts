@@ -246,14 +246,29 @@ export class DefesasService {
 			throw new HttpException({ message: "Já existe um membro externo nesta banca" }, 400);
 		}
 
+		// Só docente externo: um interno entra na banca pelo convite (e aceite), não por aqui.
+		const somenteExterno = (docente: { externo?: boolean | null } | null) => {
+			if (docente && !docente.externo) {
+				throw new HttpException({ message: "Docente da UFFS entra na banca por convite, não como membro externo" }, 400);
+			}
+		};
+
 		let codigoDocente = dados.docente.codigo;
 
-		if (!codigoDocente) {
-			let docenteExterno = await this.docentesRepository.obterDocentePorEmail(dados.docente.email!);
+		if (codigoDocente) {
+			const existente = await this.docentesRepository.obterDocentePorCodigo(codigoDocente);
+			if (!existente) throw new HttpException({ message: "Membro externo não encontrado" }, 404);
+			somenteExterno(existente);
+		} else {
+			if (!dados.docente.email || !dados.docente.nome?.trim()) {
+				throw new HttpException({ message: "Informe nome e e-mail do membro externo" }, 400);
+			}
+			let docenteExterno = await this.docentesRepository.obterDocentePorEmail(dados.docente.email);
+			somenteExterno(docenteExterno);
 
 			if (!docenteExterno) {
-				const codigoBase = dados.docente
-					.email!.split("@")[0]
+				const codigoBase = dados.docente.email
+					.split("@")[0]
 					.replace(/[^a-zA-Z0-9]/g, "-")
 					.toLowerCase();
 				const codigoGerado = `ext-${codigoBase}-${Date.now().toString(36)}`;

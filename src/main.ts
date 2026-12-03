@@ -16,7 +16,7 @@ async function bootstrap() {
 
 	// Atrás de proxy reverso (nginx etc.), TRUST_PROXY faz req.ip ser o IP do visitante
 	// (X-Forwarded-For): número de proxies ("1") ou endereços/sub-redes ("loopback, 10.0.0.0/8").
-	// Usado pelo limite de requisições da agenda pública. Sem proxy, deixe sem definir.
+	// Usado pelos limites por IP (agenda pública e login). Sem proxy, deixe sem definir.
 	const trustProxy = process.env.TRUST_PROXY?.trim();
 	if (trustProxy) app.set("trust proxy", /^\d+$/.test(trustProxy) ? Number(trustProxy) : trustProxy);
 

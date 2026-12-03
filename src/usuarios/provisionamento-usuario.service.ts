@@ -13,6 +13,7 @@ import {
 	UsuarioGrupoEntity,
 } from "../database/entities";
 import { EntradaLdap, escaparFiltroLdap, LdapIndisponivelError, LdapService } from "../ldap/ldap.service";
+import { normalizarBusca } from "../common/busca-sem-acento";
 import { Permissoes } from "../permissoes/permissoes.enum";
 
 export type TipoPessoa = "discente" | "docente";
@@ -49,6 +50,20 @@ const DOMINIO_ID_UFFS: Record<TipoPessoa, string> = {
 };
 
 const normalizarId = (id: string) => id.trim().toLowerCase();
+
+/** Palavras do nome, sem acentos e em minúsculas, sem as partículas (da, de, do, das, dos, e). */
+function palavrasDoNome(nome: string | null | undefined): string[] {
+	return normalizarBusca(nome ?? "")
+		.split(/[^a-z0-9]+/)
+		.filter((p) => p && !["da", "de", "do", "das", "dos", "e"].includes(p));
+}
+
+/** Mesmo primeiro e último nome ("Maria Silva" = "MARIA DA SILVA"). */
+export function mesmoNome(a: string | null | undefined, b: string | null | undefined): boolean {
+	const pa = palavrasDoNome(a);
+	const pb = palavrasDoNome(b);
+	return pa.length > 0 && pb.length > 0 && pa[0] === pb[0] && pa[pa.length - 1] === pb[pb.length - 1];
+}
 
 const BCRYPT_SALT_ROUNDS = 10;
 
@@ -165,7 +180,11 @@ export class ProvisionamentoUsuarioService {
 			if (email) {
 				const e = escaparFiltroLdap(email);
 				const r = this.unico(await this.ldapService.buscar(`(|(mail=${e})(uffsEmailAlternativo=${e}))`));
-				if (r.entrada) {
+				// Achado só pelo e-mail alternativo (informado pela própria pessoa no ID UFFS): exige o
+				// mesmo nome, senão quem cadastrasse o e-mail de outra pessoa receberia o cadastro dela.
+				// Sem o nome, segue para a busca pelo nome (e, sem resultado, o ID é informado à mão).
+				const peloAlternativo = r.entrada && (r.entrada.mail ?? "").trim().toLowerCase() !== email.toLowerCase();
+				if (r.entrada && (!peloAlternativo || mesmoNome(r.entrada.cn, nome))) {
 					return { id: normalizarId(r.entrada.uid!), motivo: "ldap", emailLdap: r.entrada.mail };
 				}
 				ambiguo ||= r.ambiguo;
@@ -419,22 +438,31 @@ export class ProvisionamentoUsuarioService {
 	 * uffsEmailAlternativo), criando o usuário com os grupos e cursos que o cadastro indica:
 	 * discente → ESTUDANTE e os cursos dos TCCs; docente → ORIENTADOR/BANCA e os cursos dos
 	 * vínculos. Só vincula quando há um único cadastro com o e-mail e o ID ainda está livre.
-	 * Retorna se algo foi vinculado.
+	 * Pelo e-mail alternativo (que a própria pessoa informa no ID UFFS), exige também o mesmo nome
+	 * (primeiro e último, sem acentos): sem isso, bastaria cadastrar como alternativo o e-mail de
+	 * outra pessoa para assumir o cadastro dela (TCC do discente, grupos do docente).
+	 * `emails[0]` é o `mail` institucional; os demais, os alternativos. Retorna se algo foi vinculado.
 	 */
 	async vincularNoLogin(uid: string, nome: string | null, emails: (string | null | undefined)[]): Promise<boolean> {
 		const id = normalizarId(uid);
-		const lista = [...new Set(emails.filter((e): e is string => Boolean(e?.trim())).map((e) => e.trim().toLowerCase()))];
+		const normalizarEmail = (e: string | null | undefined) => (e?.trim() ? e.trim().toLowerCase() : null);
+		const principal = normalizarEmail(emails[0]);
+		const lista = [...new Set(emails.map(normalizarEmail).filter((e): e is string => e !== null))];
 		if (!id || lista.length === 0) return false;
-		const emailLdap = lista[0];
+		const emailLdap = principal ?? lista[0];
 		const doEmail = condicao(fn("lower", fn("trim", col("email"))), { [Op.in]: lista });
+		// Cadastro com o e-mail institucional vale direto; com um alternativo, só se o nome bater.
+		const confiavel = (cadastro: { email?: string | null; nome?: string | null }) =>
+			(principal !== null && normalizarEmail(cadastro.email) === principal) || mesmoNome(cadastro.nome, nome);
 
 		return this.sequelize.transaction(async (transaction) => {
 			let vinculou = false;
 
-			const [discentes, discenteComId] = await Promise.all([
+			const [discentesDoEmail, discenteComId] = await Promise.all([
 				this.dicenteModel.findAll({ where: { id_usuario: null, [Op.and]: [doEmail] }, transaction }),
 				this.dicenteModel.count({ where: { id_usuario: id }, transaction }),
 			]);
+			const discentes = discentesDoEmail.filter(confiavel);
 			if (discentes.length === 1 && discenteComId === 0) {
 				const [dicente] = discentes;
 				const tccs = await this.tccModel.findAll({
@@ -454,10 +482,11 @@ export class ProvisionamentoUsuarioService {
 				vinculou = true;
 			}
 
-			const [docentes, docenteComId] = await Promise.all([
+			const [docentesDoEmail, docenteComId] = await Promise.all([
 				this.docenteModel.findAll({ where: { id_usuario: null, [Op.and]: [doEmail] }, transaction }),
 				this.docenteModel.count({ where: { id_usuario: id }, transaction }),
 			]);
+			const docentes = docentesDoEmail.filter(confiavel);
 			if (docentes.length === 1 && docenteComId === 0) {
 				const [docente] = docentes;
 				const [orientador, banca] = await Promise.all([

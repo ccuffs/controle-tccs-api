@@ -13,6 +13,9 @@ import { UsuarioAtual } from "../common/decorators/usuario-atual.decorator";
 import { UsuarioEntity } from "../database/entities";
 import { PermissoesService } from "../permissoes/permissoes.service";
 
+/** Campos que o PUT de disponibilidade pode alterar (a linha só tem a chave e a auditoria). */
+const CAMPOS_EDITAVEIS = ["ano", "semestre", "id_curso", "fase", "codigo_docente", "data_defesa", "hora_defesa"] as const;
+
 /** Porta de src/resources/disponibilidade-banca-resource.js + src/services/disponibilidade-banca-service.js. */
 @Controller("disponibilidade-banca")
 @UseGuards(JwtAuthGuard, PermissoesGuard)
@@ -182,7 +185,13 @@ export class DisponibilidadeBancaController {
 		// O corpo só tem campos da chave: fora da coordenação, nenhum deles pode levar a linha para outro docente.
 		await this.garantirProprioDocente(usuario, body.codigo_docente === undefined ? [codigoDocente] : [codigoDocente, body.codigo_docente]);
 		try {
-			const { disponivel: _disponivel, ...dadosDisponibilidade } = body;
+			// Só os campos da chave: o corpo cru ia direto para o update (createdBy, updatedBy, createdAt…).
+			const dadosDisponibilidade = Object.fromEntries(
+				CAMPOS_EDITAVEIS.filter((campo) => body[campo] !== undefined).map((campo) => [campo, body[campo]]),
+			);
+			if (Object.keys(dadosDisponibilidade).length === 0) {
+				throw new HttpException({ message: "Nenhum campo para alterar" }, 400);
+			}
 			const atualizada = await this.disponibilidadeBancaService.atualizarDisponibilidade(
 				ano,
 				semestre,
