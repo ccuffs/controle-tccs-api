@@ -22,11 +22,14 @@ export class AnoSemestreController {
 		return this.anoSemestreService.listarTodosAnoSemestres();
 	}
 
-	/** Administrador e coordenação. Sem DELETE: a remoção apagaria ofertas e TCCs do período. */
+	/**
+	 * Só o administrador: o período letivo vale para todos os cursos, e a coordenação de um curso
+	 * mudaria as datas dos demais. Sem DELETE: a remoção apagaria ofertas e TCCs do período.
+	 */
 	@Post()
 	@HttpCode(HttpStatus.CREATED)
 	@UseGuards(GruposGuard)
-	@RequerGrupo(Permissoes.GRUPOS.ADMIN, Permissoes.GRUPOS.PROFESSOR_CCR)
+	@RequerGrupo(Permissoes.GRUPOS.ADMIN)
 	async criarPeriodo(@Body() dados: CriarPeriodoLetivoDto) {
 		await this.anoSemestreService.criarPeriodo(dados);
 		return { message: "Período letivo criado com sucesso" };
@@ -34,7 +37,7 @@ export class AnoSemestreController {
 
 	@Put(":ano/:semestre")
 	@UseGuards(GruposGuard)
-	@RequerGrupo(Permissoes.GRUPOS.ADMIN, Permissoes.GRUPOS.PROFESSOR_CCR)
+	@RequerGrupo(Permissoes.GRUPOS.ADMIN)
 	async atualizarPeriodo(
 		@Param("ano") ano: string,
 		@Param("semestre") semestre: string,
