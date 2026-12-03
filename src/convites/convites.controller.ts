@@ -11,7 +11,9 @@ import {
 	Put,
 	Query,
 	UseGuards,
+	UseInterceptors,
 } from "@nestjs/common";
+import { SemDadosInternosDocenteInterceptor } from "../common/interceptors/sem-dados-internos-docente.interceptor";
 import { UsuarioAtual } from "../common/decorators/usuario-atual.decorator";
 import { RequerGrupo } from "../common/decorators/grupos.decorator";
 import { RequerPermissao } from "../common/decorators/permissoes.decorator";
@@ -34,6 +36,8 @@ const ORIENTACAO_REMOVIDA = "Orientação removida pelo professor do CCR";
 /** Porta de src/resources/convite-resource.js + src/services/convite-service.js. */
 @Controller("convites")
 @UseGuards(JwtAuthGuard, PermissoesGuard)
+// Discente não recebe SIAPE nem id_usuario dos docentes.
+@UseInterceptors(SemDadosInternosDocenteInterceptor)
 export class ConvitesController {
 	constructor(
 		private readonly convitesService: ConvitesService,

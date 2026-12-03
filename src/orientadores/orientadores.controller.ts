@@ -1,4 +1,5 @@
-import { Body, Controller, Delete, Get, HttpCode, HttpException, Param, Post, Query, UseGuards } from "@nestjs/common";
+import { Body, Controller, Delete, Get, HttpCode, HttpException, Param, Post, Query, UseGuards, UseInterceptors } from "@nestjs/common";
+import { SemDadosInternosDocenteInterceptor } from "../common/interceptors/sem-dados-internos-docente.interceptor";
 import { RequerPermissao } from "../common/decorators/permissoes.decorator";
 import { JwtAuthGuard } from "../common/guards/jwt-auth.guard";
 import { PermissoesGuard } from "../common/guards/permissoes.guard";
@@ -13,6 +14,8 @@ import { PermissoesService } from "../permissoes/permissoes.service";
 /** Porta de src/resources/orientadores-resource.js + src/services/orientadores-service.js. */
 @Controller("orientadores")
 @UseGuards(JwtAuthGuard, PermissoesGuard)
+// Discente não recebe SIAPE nem id_usuario dos docentes.
+@UseInterceptors(SemDadosInternosDocenteInterceptor)
 export class OrientadoresController {
 	constructor(
 		private readonly orientadoresService: OrientadoresService,

@@ -13,6 +13,7 @@ import {
 	UseGuards,
 	UseInterceptors,
 } from "@nestjs/common";
+import { SemDadosInternosDocenteInterceptor } from "../common/interceptors/sem-dados-internos-docente.interceptor";
 import { FileInterceptor } from "@nestjs/platform-express";
 import * as fs from "fs";
 import { diskStorage } from "multer";
@@ -160,6 +161,7 @@ export class DicentesController {
 
 	@Get("meu-perfil")
 	@UseGuards(JwtAuthGuard)
+	@UseInterceptors(SemDadosInternosDocenteInterceptor) // sem SIAPE/id_usuario dos docentes do TCC
 	async retornaDicentePorUsuario(@UsuarioAtual() usuario: UsuarioEntity) {
 		const dicente = await this.dicentesService.obterDicentePorUsuario(usuario.id as string);
 

@@ -13,7 +13,9 @@ import {
 	Query,
 	Res,
 	UseGuards,
+	UseInterceptors,
 } from "@nestjs/common";
+import { SemDadosInternosDocenteInterceptor } from "../common/interceptors/sem-dados-internos-docente.interceptor";
 import type { Response } from "express";
 import { UsuarioAtual } from "../common/decorators/usuario-atual.decorator";
 import { RequerGrupo } from "../common/decorators/grupos.decorator";
@@ -36,6 +38,8 @@ import { EscopoCurso } from "../common/escopo-curso/escopo-curso";
 /** Porta de src/resources/defesa-resource.js + src/services/defesa-service.js. */
 @Controller("defesas")
 @UseGuards(JwtAuthGuard, PermissoesGuard)
+// Discente não recebe SIAPE nem id_usuario dos docentes.
+@UseInterceptors(SemDadosInternosDocenteInterceptor)
 export class DefesasController {
 	constructor(
 		private readonly defesasService: DefesasService,

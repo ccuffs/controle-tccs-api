@@ -12,7 +12,9 @@ import {
 	Put,
 	Query,
 	UseGuards,
+	UseInterceptors,
 } from "@nestjs/common";
+import { SemDadosInternosDocenteInterceptor } from "../common/interceptors/sem-dados-internos-docente.interceptor";
 import { RequerPermissao } from "../common/decorators/permissoes.decorator";
 import { JwtAuthGuard } from "../common/guards/jwt-auth.guard";
 import { PermissoesGuard } from "../common/guards/permissoes.guard";
@@ -29,6 +31,8 @@ import { PermissoesService } from "../permissoes/permissoes.service";
  * Respostas não usam envelope (arrays/objetos crus), igual ao legado. */
 @Controller("temas-tcc")
 @UseGuards(JwtAuthGuard, PermissoesGuard)
+// Discente não recebe SIAPE nem id_usuario dos docentes.
+@UseInterceptors(SemDadosInternosDocenteInterceptor)
 export class TemasTccController {
 	constructor(
 		private readonly temasTccService: TemasTccService,
