@@ -63,6 +63,7 @@ export class DashboardController {
 			res.setHeader("Content-Disposition", 'attachment; filename="defesas.ics"');
 			return this.dashboardService.defesasAgendadasIcs(filtros, opcoes);
 		}
+		if (query.formato === "csv") return this.dashboardService.defesasAgendadasCsv(filtros, opcoes);
 		return this.dashboardService.buscarDefesasAgendadas(filtros, opcoes);
 	}
 
@@ -102,7 +103,10 @@ export class DashboardController {
 	@Get("orientandos-por-docente")
 	@EscopoCurso({ consultaPorCurso: true })
 	async contarOrientandosPorDocente(@Query() query: FiltrosDashboardDto, @UsuarioAtual() usuario: UsuarioEntity) {
-		return this.dashboardService.calcularOrientandosPorDocente(await this.escopo.aplicar(usuario.id as string, query));
+		const filtros = await this.escopo.aplicar(usuario.id as string, query);
+		// CSV: orientandos e bancas aceitas por docente numa planilha só.
+		if (query.formato === "csv") return this.dashboardService.docentesCsv(filtros);
+		return this.dashboardService.calcularOrientandosPorDocente(filtros);
 	}
 
 	@Get("defesas-aceitas-por-docente")

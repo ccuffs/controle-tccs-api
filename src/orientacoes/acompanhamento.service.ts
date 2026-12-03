@@ -60,6 +60,8 @@ interface TccJson {
 
 const LIMITE_PADRAO = 10;
 const LIMITE_MAXIMO = 100;
+/** Exportação: detalhes buscados em lotes, para não montar um IN gigante. */
+const LOTE_EXPORTACAO = 500;
 
 /**
  * Lista de acompanhamento das orientações (tela Orientações do coordenador e
@@ -75,6 +77,47 @@ export class AcompanhamentoService {
 	) {}
 
 	async listar(filtros: FiltrosAcompanhamentoDto, idUsuario: string) {
+		const { ids, codigoDocente } = await this.filtrarIds(filtros, idUsuario);
+
+		const pagina = Math.max(parseInt(filtros.pagina || "1", 10) || 1, 1);
+		const limite = Math.min(Math.max(parseInt(filtros.limite || String(LIMITE_PADRAO), 10) || LIMITE_PADRAO, 1), LIMITE_MAXIMO);
+
+		const idsPagina = ids.slice((pagina - 1) * limite, pagina * limite);
+		const itens = await this.montarItens(idsPagina);
+
+		return {
+			pagina,
+			limite,
+			total: ids.length,
+			total_paginas: Math.max(Math.ceil(ids.length / limite), 1),
+			codigo_docente: codigoDocente,
+			itens,
+		};
+	}
+
+	/** Todos os TCCs filtrados, sem paginação (exportação em planilha), na mesma ordem da tela. */
+	async listarTodos(filtros: FiltrosAcompanhamentoDto, idUsuario: string) {
+		const { ids } = await this.filtrarIds(filtros, idUsuario);
+		const itens: Awaited<ReturnType<AcompanhamentoService["montarItens"]>> = [];
+		for (let i = 0; i < ids.length; i += LOTE_EXPORTACAO) {
+			itens.push(...(await this.montarItens(ids.slice(i, i + LOTE_EXPORTACAO))));
+		}
+		return itens;
+	}
+
+	/** Itens na ordem dos ids informados. */
+	private async montarItens(ids: number[]) {
+		const tccs = await this.acompanhamentoRepository.buscarDetalhes(ids);
+		const porId = new Map(tccs.map((t) => [t.id, t]));
+		const prazos = await this.prazosTccService.contexto(tccs);
+		return ids
+			.map((id) => porId.get(id))
+			.filter((t): t is NonNullable<typeof t> => Boolean(t))
+			.map((t) => this.montarItem(t.toJSON() as TccJson, prazos));
+	}
+
+	/** IDs ordenados dos TCCs que atendem aos filtros, já no escopo de quem pede. */
+	private async filtrarIds(filtros: FiltrosAcompanhamentoDto, idUsuario: string) {
 		const { codigoDocente, cursos } = await this.resolverEscopo(filtros.codigo_docente, idUsuario);
 
 		const where: Record<string | symbol, unknown> = {};
@@ -107,28 +150,8 @@ export class AcompanhamentoService {
 			where.id = await this.acompanhamentoRepository.buscarIdsTccsDoDocente(codigoDocente);
 		}
 
-		const pagina = Math.max(parseInt(filtros.pagina || "1", 10) || 1, 1);
-		const limite = Math.min(Math.max(parseInt(filtros.limite || String(LIMITE_PADRAO), 10) || LIMITE_PADRAO, 1), LIMITE_MAXIMO);
-
 		const ids = await this.acompanhamentoRepository.buscarIdsOrdenados(where, filtros.q);
-		const idsPagina = ids.slice((pagina - 1) * limite, pagina * limite);
-		const tccs = await this.acompanhamentoRepository.buscarDetalhes(idsPagina);
-
-		const porId = new Map(tccs.map((t) => [t.id, t]));
-		const prazos = await this.prazosTccService.contexto(tccs);
-		const itens = idsPagina
-			.map((id) => porId.get(id))
-			.filter((t): t is NonNullable<typeof t> => Boolean(t))
-			.map((t) => this.montarItem(t.toJSON() as TccJson, prazos));
-
-		return {
-			pagina,
-			limite,
-			total: ids.length,
-			total_paginas: Math.max(Math.ceil(ids.length / limite), 1),
-			codigo_docente: codigoDocente,
-			itens,
-		};
+		return { ids, codigoDocente };
 	}
 
 	/**

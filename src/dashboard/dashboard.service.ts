@@ -2,6 +2,7 @@ import { Injectable, NotFoundException } from "@nestjs/common";
 import { Op } from "sequelize";
 import { AnoSemestreService } from "../ano-semestre/ano-semestre.service";
 import { rotuloEtapa, rotuloFase } from "../common/etapas-tcc";
+import { arquivoCsv, dataCsv } from "../common/csv";
 import { gerarIcs, type EventoCalendario } from "../common/ical";
 import {
 	calcularAtrasosTcc,
@@ -775,6 +776,57 @@ export class DashboardService {
 	}
 
 	/** Agenda de defesas (mesmos filtros e escopo de `defesas-agendadas`) em iCalendar. */
+	/** Defesas da tela (mesmos filtros) em planilha CSV. */
+	async defesasAgendadasCsv(filtros: FiltrosDashboardDto, opcoes: { agendaGeral?: boolean; cursos?: number[] } = {}) {
+		const { itens } = await this.buscarDefesasAgendadas(filtros, opcoes);
+		const STATUS = { agendada: "Agendada", aguardando_confirmacao: "Aguardando confirmação", concluida: "Concluída" };
+		const periodo = filtros.ano && filtros.semestre ? `-${filtros.ano}-${filtros.semestre}` : "";
+		return arquivoCsv(
+			`defesas${periodo}.csv`,
+			["Data", "Hora", "Período", "Fase", "Matrícula", "Discente", "Título", "Orientador", "Banca", "Local", "Situação", "Nota média"],
+			itens.map((d) => [
+				dataCsv(d.data),
+				d.hora,
+				`${d.ano}/${d.semestre}`,
+				d.fase_label,
+				d.matricula,
+				d.estudante,
+				d.titulo,
+				d.orientador,
+				d.membros
+					.filter((m) => m.papel === "banca")
+					.map((m) => (m.confirmacao === "confirmado" ? m.nome : `${m.nome} (${m.confirmacao})`))
+					.join(", "),
+				d.local,
+				STATUS[d.status] ?? d.status,
+				d.nota_media,
+			]),
+		);
+	}
+
+	/** Orientandos e bancas aceitas por docente (as duas listas da Visão geral) em planilha CSV. */
+	async docentesCsv(filtros: FiltrosDashboardDto) {
+		const [orientandos, bancas] = await Promise.all([
+			this.calcularOrientandosPorDocente(filtros),
+			this.calcularDefesasAceitasPorDocente(filtros),
+		]);
+		const porDocente = new Map<string, { nome: string; orientandos: number; bancas: number }>();
+		for (const o of orientandos.itens) porDocente.set(o.codigo_docente, { nome: o.nome, orientandos: o.quantidade, bancas: 0 });
+		for (const b of bancas.itens) {
+			const atual = porDocente.get(b.codigo_docente) ?? { nome: b.nome, orientandos: 0, bancas: 0 };
+			atual.bancas = b.quantidade;
+			porDocente.set(b.codigo_docente, atual);
+		}
+		const linhas = [...porDocente.entries()].sort(
+			([, a], [, b]) => b.orientandos - a.orientandos || b.bancas - a.bancas || a.nome.localeCompare(b.nome, "pt"),
+		);
+		return arquivoCsv(
+			`docentes-${orientandos.ano}-${orientandos.semestre}.csv`,
+			["Docente", "Código", "Orientandos", "Bancas aceitas"],
+			linhas.map(([codigo, d]) => [d.nome || codigo, codigo, d.orientandos, d.bancas]),
+		);
+	}
+
 	async defesasAgendadasIcs(filtros: FiltrosDashboardDto, opcoes: { agendaGeral?: boolean; cursos?: number[] } = {}) {
 		const resultado = await this.buscarDefesasAgendadas(filtros, opcoes);
 		const eventos = resultado.itens.map((d) => this.eventoDefesa(this.itemAgendaPublica(d), d.id_tcc));

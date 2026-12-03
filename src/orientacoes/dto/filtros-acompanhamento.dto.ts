@@ -48,6 +48,11 @@ export class FiltrosAcompanhamentoDto {
 	@IsIn(["true"])
 	sem_defesa?: string;
 
+	/** "csv": todos os TCCs filtrados (sem paginação), em planilha. */
+	@IsOptional()
+	@IsIn(["json", "csv"])
+	formato?: "json" | "csv";
+
 	@IsOptional()
 	@IsNumberString()
 	pagina?: string;

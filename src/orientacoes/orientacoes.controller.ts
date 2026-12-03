@@ -27,6 +27,7 @@ import { FiltrosAcompanhamentoDto } from "./dto/filtros-acompanhamento.dto";
 import { FiltrosOrientacoes } from "./orientacoes.repository";
 import { OrientacoesService } from "./orientacoes.service";
 import { EscopoCurso } from "../common/escopo-curso/escopo-curso";
+import { arquivoCsv, dataCsv } from "../common/csv";
 
 /** Porta de src/resources/orientacoes-resource.js + src/services/orientacao-service.js. */
 @Controller("orientacoes")
@@ -40,8 +41,47 @@ export class OrientacoesController {
 	/** Tabela de acompanhamento (Orientações / Meus orientandos), paginada e filtrada no servidor. */
 	@Get("acompanhamento")
 	@RequerPermissao(Permissoes.ORIENTACAO.VISUALIZAR, Permissoes.ORIENTACAO.VISUALIZAR_TODAS)
-	listarAcompanhamento(@Query() query: FiltrosAcompanhamentoDto, @UsuarioAtual() usuario: UsuarioEntity) {
-		return this.acompanhamentoService.listar(query, usuario.id as string);
+	async listarAcompanhamento(@Query() query: FiltrosAcompanhamentoDto, @UsuarioAtual() usuario: UsuarioEntity) {
+		if (query.formato !== "csv") return this.acompanhamentoService.listar(query, usuario.id as string);
+		const itens = await this.acompanhamentoService.listarTodos(query, usuario.id as string);
+		const periodo = query.ano && query.semestre ? `-${query.ano}-${query.semestre}` : "";
+		return arquivoCsv(
+			`orientacoes${periodo}.csv`,
+			[
+				"Período",
+				"Fase",
+				"Matrícula",
+				"Discente",
+				"E-mail",
+				"Etapa",
+				"Progresso (%)",
+				"Aprovado",
+				"Orientador",
+				"Coorientadores",
+				"Tema",
+				"Título",
+				"Nota média",
+				"Pendências",
+				"Etapas atrasadas",
+			],
+			itens.map((i) => [
+				i.periodo,
+				i.fase_label,
+				i.matricula,
+				i.nome,
+				i.email,
+				i.etapa_label,
+				i.progresso,
+				i.aprovado,
+				i.orientador?.nome ?? "",
+				i.coorientadores.map((c) => c.nome).join(", "),
+				i.tema,
+				i.titulo,
+				i.nota_media,
+				i.pendencias.map((p) => p.descricao).join(", "),
+				i.atrasos.map((a) => `${a.rotulo} (prazo ${dataCsv(a.data_limite)})`).join(", "),
+			]),
+		);
 	}
 
 	/**
