@@ -54,6 +54,16 @@ export class DefesasController {
 		}
 	}
 
+	/**
+	 * Notas e avaliação da defesa: a coordenação (no próprio curso) ou o orientador principal do TCC,
+	 * que registra as notas de toda a banca (os demais membros só consultam).
+	 */
+	private async exigirCoordenacaoOuOrientador(idTcc: number, userId: string): Promise<void> {
+		if (await this.permissoesService.ehCoordenacaoOuAdmin(userId)) return;
+		if (await this.permissoesService.orientadorPrincipalDoTcc(userId, idTcc)) return;
+		throw new HttpException({ message: "Permissão negada: só o orientador do TCC ou a coordenação podem registrar a avaliação" }, 403);
+	}
+
 	@Get()
 	@EscopoCurso({ tcc: ["query.id_tcc"], consultaPorCurso: true })
 	@RequerPermissao(Permissoes.TRABALHO_CONCLUSAO.VISUALIZAR, Permissoes.TRABALHO_CONCLUSAO.VISUALIZAR_TODOS)
@@ -137,7 +147,13 @@ export class DefesasController {
 	@UseGuards(GruposGuard)
 	@RequerGrupo(Permissoes.GRUPOS.ORIENTADOR, Permissoes.GRUPOS.PROFESSOR_CCR, Permissoes.GRUPOS.ADMIN)
 	@RequerPermissao(Permissoes.TRABALHO_CONCLUSAO.CRIAR, Permissoes.TRABALHO_CONCLUSAO.EDITAR)
-	async gerenciarBancaDefesa(@Body() dados: GerenciarBancaDto) {
+	async gerenciarBancaDefesa(@Body() dados: GerenciarBancaDto, @UsuarioAtual() usuario: UsuarioEntity) {
+		// Fora da coordenação, só o orientador do TCC agenda ou altera a banca, a data e o local.
+		if (!(await this.permissoesService.ehCoordenacaoOuAdmin(usuario.id as string))) {
+			if (!(await this.permissoesService.orientadorPrincipalDoTcc(usuario.id as string, Number(dados.id_tcc)))) {
+				throw new HttpException({ message: "Permissão negada: só o orientador do TCC ou a coordenação podem alterar a banca" }, 403);
+			}
+		}
 		const resultado = await this.defesasService.gerenciarBancaDefesa(dados);
 		return {
 			message: "Banca de defesa gerenciada com sucesso",
@@ -154,7 +170,12 @@ export class DefesasController {
 	@UseGuards(GruposGuard)
 	@RequerGrupo(Permissoes.GRUPOS.BANCA, Permissoes.GRUPOS.ORIENTADOR, Permissoes.GRUPOS.PROFESSOR_CCR, Permissoes.GRUPOS.ADMIN)
 	@RequerPermissao(Permissoes.TRABALHO_CONCLUSAO.EDITAR)
-	async registraAvaliacaoDefesa(@Param("id_tcc") idTcc: string, @Body("avaliacao") avaliacao: number) {
+	async registraAvaliacaoDefesa(
+		@Param("id_tcc") idTcc: string,
+		@Body("avaliacao") avaliacao: number,
+		@UsuarioAtual() usuario: UsuarioEntity,
+	) {
+		await this.exigirCoordenacaoOuOrientador(Number(idTcc), usuario.id as string);
 		const sucesso = await this.defesasService.registrarAvaliacaoDefesa(Number(idTcc), avaliacao);
 
 		if (!sucesso) {
@@ -174,7 +195,9 @@ export class DefesasController {
 		@Param("id_tcc") idTcc: string,
 		@Param("membro_banca") membroBanca: string,
 		@Body("formData") formData: AtualizarDefesaDto,
+		@UsuarioAtual() usuario: UsuarioEntity,
 	) {
+		await this.exigirCoordenacaoOuOrientador(Number(idTcc), usuario.id as string);
 		const sucesso = await this.defesasService.atualizarDefesa(Number(idTcc), membroBanca, formData);
 
 		if (!sucesso) {

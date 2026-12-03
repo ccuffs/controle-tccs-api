@@ -4,6 +4,7 @@ import * as fs from "fs/promises";
 import * as path from "path";
 import { DefesaEntity, OrientacaoEntity } from "../database/entities";
 import { DocentesRepository } from "../docentes/docentes.repository";
+import { escaparHtml } from "../common/escapar-html";
 import { AdicionarMembroExternoDto } from "./dto/membro-externo.dto";
 import { AgendarDefesaDto } from "./dto/agendar-defesa.dto";
 import { AtualizarDefesaDto } from "./dto/atualizar-defesa.dto";
@@ -77,12 +78,12 @@ function gerarHtmlBancaMembro(defesa: DefesaEntity, isPresidente: boolean): stri
 			<col class="col-assinatura">
 		</colgroup>
 		<tr>
-			<td colspan="2" class="role">${titulo} ${docente.nome}</td>
+			<td colspan="2" class="role">${titulo} ${escaparHtml(docente.nome)}</td>
 		</tr>
 		<tr class="dados-membro">
 			<td class="info-membro">
-				<p>Email: ${docente.email || "___________________________"}</p>
-				<p>Institui&ccedil;&atilde;o: ${instituicao}</p>
+				<p>Email: ${escaparHtml(docente.email) || "___________________________"}</p>
+				<p>Institui&ccedil;&atilde;o: ${escaparHtml(instituicao)}</p>
 				<p>Avalia&ccedil;&atilde;o: ${avaliacaoTexto}</p>
 			</td>
 			<td class="sig-banca">
@@ -366,20 +367,25 @@ export class DefesasService {
 
 		const comentariosTcc = tcc.comentarios_tcc?.trim() || "";
 		const parecerConteudo = comentariosTcc
-			? `<p style="margin:4px 0; white-space:pre-wrap; line-height:1.6;">${comentariosTcc}</p>`
+			? `<p style="margin:4px 0; white-space:pre-wrap; line-height:1.6;">${escaparHtml(comentariosTcc)}</p>`
 			: `<span class="linha"></span><span class="linha"></span><span class="linha"></span>`;
 
+		// Texto vindo do banco ou da query sai escapado; `bancaHtml` e `parecerConteudo` já são HTML
+		// montado aqui (com os valores escapados). Substituição por função: `$&`, `$'` etc. no texto
+		// não são interpretados como padrões do `replace`.
+		const texto = (valor: unknown) => () => escaparHtml(valor);
+		const html_ = (valor: string) => () => valor;
 		html = html
-			.replace(/#nomeCurso#/g, curso?.nome || "Ciência da Computação")
-			.replace(/#tccFase#/g, faseLabel)
-			.replace(/#nomeAluno#/g, dicente?.nome || "___________________________")
-			.replace(/#matriculaAluno#/g, String(dicente?.matricula ?? "___________________________"))
-			.replace(/#titulo#/g, tcc.titulo || "___________________________")
-			.replace(/#orientador#/g, orientadorNome)
-			.replace(/#siapeOrientador#/g, siapeOrientador ? String(siapeOrientador) : "___________________________")
-			.replace(/#coOrientador#/g, coOrientadorNome)
-			.replace(/#coOrientadorInstituicao#/g, coOrientadorInstituicao)
-			.replace(/#bancaHtml#/g, bancaHtml)
+			.replace(/#nomeCurso#/g, texto(curso?.nome || "Ciência da Computação"))
+			.replace(/#tccFase#/g, texto(faseLabel))
+			.replace(/#nomeAluno#/g, texto(dicente?.nome || "___________________________"))
+			.replace(/#matriculaAluno#/g, texto(dicente?.matricula ?? "___________________________"))
+			.replace(/#titulo#/g, texto(tcc.titulo || "___________________________"))
+			.replace(/#orientador#/g, texto(orientadorNome))
+			.replace(/#siapeOrientador#/g, texto(siapeOrientador ? String(siapeOrientador) : "___________________________"))
+			.replace(/#coOrientador#/g, texto(coOrientadorNome))
+			.replace(/#coOrientadorInstituicao#/g, texto(coOrientadorInstituicao))
+			.replace(/#bancaHtml#/g, html_(bancaHtml))
 			.replace(/#checkMencaoHonrosa#/g, "")
 			.replace(/#checkAprovado#/g, checkAprovado)
 			.replace(/#checkAprovadoCondicionalmente#/g, "")
@@ -387,8 +393,8 @@ export class DefesasService {
 			.replace(/#mediaFinal#/g, mediaFinal)
 			.replace(/#dataDefesa#/g, dataDefesaStr)
 			.replace(/#horaDefesa#/g, horaDefesaStr)
-			.replace(/#local#/g, local)
-			.replace(/#parecerConteudo#/g, parecerConteudo);
+			.replace(/#local#/g, texto(local))
+			.replace(/#parecerConteudo#/g, html_(parecerConteudo));
 
 		return html;
 	}

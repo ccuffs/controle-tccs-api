@@ -155,7 +155,20 @@ export class TrabalhoConclusaoController {
 	@EscopoCurso({ curso: ["body.id_curso"] })
 	@HttpCode(HttpStatus.CREATED)
 	@RequerPermissao(Permissoes.TRABALHO_CONCLUSAO.CRIAR)
-	async criaTrabalhoConlusao(@Body() dadosTrabalho: CriarTrabalhoConclusaoDto) {
+	async criaTrabalhoConlusao(@Body() dadosTrabalho: CriarTrabalhoConclusaoDto, @UsuarioAtual() usuario: UsuarioEntity) {
+		const temPermissaoTotal = await this.permissoesService.usuarioTemPermissaoId(
+			usuario.id as string,
+			Permissoes.TRABALHO_CONCLUSAO.VISUALIZAR_TODOS,
+		);
+
+		// Fora da equipe, o discente só cria o próprio TCC.
+		if (!temPermissaoTotal) {
+			const minhaMatricula = await this.exigirMatricula(usuario.id as string);
+			if (String(dadosTrabalho.matricula) !== String(minhaMatricula)) {
+				throw new HttpException({ message: "Permissão negada: recurso pertence a outro usuário" }, 403);
+			}
+		}
+
 		const trabalho = await this.trabalhoConclusaoService.criarTrabalhoConclusao(dadosTrabalho);
 		return { message: "Trabalho de conclusão criado com sucesso", id: trabalho.id };
 	}
@@ -207,12 +220,10 @@ export class TrabalhoConclusaoController {
 				Permissoes.TRABALHO_CONCLUSAO.VISUALIZAR_TODOS,
 			);
 
+			// Só a equipe (coordenação no próprio curso, administrador): o grupo estudante tem
+			// TRABALHO_CONCLUSAO.DELETAR, mas nenhuma tela do discente apaga o TCC.
 			if (!temPermissaoTotal) {
-				const minhaMatricula = await this.exigirMatricula(usuario.id as string);
-				const pertence = await this.permissoesService.verificarPropriedadeTcc(Number(id), minhaMatricula);
-				if (!pertence) {
-					throw new HttpException({ message: "Permissão negada: recurso pertence a outro usuário" }, 403);
-				}
+				throw new HttpException({ message: "Permissão negada: só a coordenação pode remover um TCC" }, 403);
 			}
 
 			const sucesso = await this.trabalhoConclusaoService.deletarTrabalhoConclusao(Number(id));

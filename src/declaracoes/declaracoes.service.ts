@@ -7,6 +7,7 @@ import {
 	DeclaracoesRepository,
 	FiltrosDeclaracoes,
 } from "./declaracoes.repository";
+import { escaparHtml } from "../common/escapar-html";
 import { formatarNomeProprio } from "../common/nome-proprio";
 
 function obterNomeMes(numeroMes: number): string {
@@ -58,7 +59,12 @@ async function converterImagemParaBase64(caminhoImagem: string): Promise<string>
 function trechoSiape(siape: unknown, instituicaoExterna: string | null = null): string {
 	const numero = siape === null || siape === undefined ? "" : String(siape).trim();
 	const partes = [numero ? `SIAPE ${numero}` : "", instituicaoExterna ? `da Instituição ${instituicaoExterna}` : ""].filter(Boolean);
-	return partes.length ? `, ${partes.join(", ")}` : "";
+	return partes.length ? escaparHtml(`, ${partes.join(", ")}`) : "";
+}
+
+/** Substituição por função com o valor escapado (`$&`, `$'` etc. no texto não viram padrões do `replace`). */
+function texto(valor: unknown): () => string {
+	return () => escaparHtml(valor);
 }
 
 @Injectable()
@@ -151,15 +157,15 @@ export class DeclaracoesService {
 		);
 
 		let htmlPreenchido = templateHtml
-			.replace(/#docente#/g, dados.nome_docente || "")
+			.replace(/#docente#/g, texto(dados.nome_docente))
 			.replace(/, SIAPE #numSIAPE#/g, () => trechoSiape(dados.siape_docente, dados.externo ? dados.instituicao || "Externa" : null))
-			.replace(/#tccFase#/g, faseDescricao)
-			.replace(/#nomeAluno#/g, formatarNomeProprio(dados.nome_dicente) ?? "")
-			.replace(/#anoSemestre#/g, `${dados.ano}/${dados.semestre}`)
-			.replace(/#tituloTcc#/g, formatarNomeProprio(dados.titulo_tcc) ?? "")
-			.replace(/#nomeCoordenador#/g, dados.nome_coordenador || "")
-			.replace(/#nomeCurso#/g, dados.nome_curso || "")
-			.replace(/#numSIAPECoordenador#/g, String(dados.siape_coordenador ?? ""))
+			.replace(/#tccFase#/g, texto(faseDescricao))
+			.replace(/#nomeAluno#/g, texto(formatarNomeProprio(dados.nome_dicente)))
+			.replace(/#anoSemestre#/g, texto(`${dados.ano}/${dados.semestre}`))
+			.replace(/#tituloTcc#/g, texto(formatarNomeProprio(dados.titulo_tcc)))
+			.replace(/#nomeCoordenador#/g, texto(dados.nome_coordenador))
+			.replace(/#nomeCurso#/g, texto(dados.nome_curso))
+			.replace(/#numSIAPECoordenador#/g, texto(dados.siape_coordenador))
 			.replace(/#diaem#/g, String(dia))
 			.replace(/#mesem#/g, mes)
 			.replace(/#anoem#/g, String(ano))
@@ -211,9 +217,9 @@ export class DeclaracoesService {
 				}
 
 				return `<tr>
-					<td>${this.escaparHtml(formatarNomeProprio(estudante.nome_dicente) ?? "")}</td>
-					<td>${this.escaparHtml(formatarNomeProprio(estudante.titulo_tcc) ?? "")}</td>
-					<td class="col-fase">${this.escaparHtml(obterDescricaoFase(estudante.fase))}</td>
+					<td>${escaparHtml(formatarNomeProprio(estudante.nome_dicente) ?? "")}</td>
+					<td>${escaparHtml(formatarNomeProprio(estudante.titulo_tcc) ?? "")}</td>
+					<td class="col-fase">${escaparHtml(obterDescricaoFase(estudante.fase))}</td>
 					<td class="col-periodo">${estudante.ano}/${estudante.semestre}</td>
 					<td>${dataDefesa}</td>
 				</tr>`;
@@ -221,25 +227,16 @@ export class DeclaracoesService {
 			.join("\n");
 
 		return templateHtml
-			.replace(/#docente#/g, dados.nome_docente || "")
+			.replace(/#docente#/g, texto(dados.nome_docente))
 			.replace(/, SIAPE #numSIAPE#/g, () => trechoSiape(dados.siape_docente))
-			.replace(/#linhasTabela#/g, linhasTabela)
-			.replace(/#nomeCoordenador#/g, dados.nome_coordenador || "")
-			.replace(/#nomeCurso#/g, dados.nome_curso || "")
-			.replace(/#numSIAPECoordenador#/g, String(dados.siape_coordenador ?? ""))
+			.replace(/#linhasTabela#/g, () => linhasTabela)
+			.replace(/#nomeCoordenador#/g, texto(dados.nome_coordenador))
+			.replace(/#nomeCurso#/g, texto(dados.nome_curso))
+			.replace(/#numSIAPECoordenador#/g, texto(dados.siape_coordenador))
 			.replace(/#diaem#/g, String(dia))
 			.replace(/#mesem#/g, mes)
 			.replace(/#anoem#/g, String(ano))
 			.replace(/src="logo\.png"/g, `src="${logoBase64}"`)
 			.replace(/src="coordenador\.png"/g, `src="${coordenadorBase64}"`);
-	}
-
-	private escaparHtml(valor: string): string {
-		return valor
-			.replace(/&/g, "&amp;")
-			.replace(/</g, "&lt;")
-			.replace(/>/g, "&gt;")
-			.replace(/"/g, "&quot;")
-			.replace(/'/g, "&#39;");
 	}
 }

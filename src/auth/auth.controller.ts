@@ -3,6 +3,7 @@ import { UsuarioEntity } from "../database/entities";
 import { UsuarioAtual } from "../common/decorators/usuario-atual.decorator";
 import { JwtAuthGuard } from "../common/guards/jwt-auth.guard";
 import { AuthService } from "./auth.service";
+import { LimiteLoginGuard } from "./limite-login.guard";
 import { LoginDto } from "./dto/login.dto";
 import { TokenDto } from "./dto/token.dto";
 
@@ -14,6 +15,7 @@ export class AuthController {
 	constructor(private readonly authService: AuthService) {}
 
 	@Post("login")
+	@UseGuards(LimiteLoginGuard)
 	async login(@Body() body: LoginDto) {
 		const { userId, senha } = body;
 

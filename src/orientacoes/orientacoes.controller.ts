@@ -12,7 +12,9 @@ import {
 	Query,
 	UseGuards,
 } from "@nestjs/common";
+import { RequerGrupo } from "../common/decorators/grupos.decorator";
 import { RequerPermissao } from "../common/decorators/permissoes.decorator";
+import { GruposGuard } from "../common/guards/grupos.guard";
 import { UsuarioAtual } from "../common/decorators/usuario-atual.decorator";
 import { JwtAuthGuard } from "../common/guards/jwt-auth.guard";
 import { PermissoesGuard } from "../common/guards/permissoes.guard";
@@ -42,8 +44,14 @@ export class OrientacoesController {
 		return this.acompanhamentoService.listar(query, usuario.id as string);
 	}
 
+	/**
+	 * Lista geral de orientações (com nome, e-mail e matrícula dos discentes): só coordenação e
+	 * administrador. Orientador e banca usam o acompanhamento, que já filtra os próprios TCCs.
+	 */
 	@Get()
 	@EscopoCurso({ tcc: ["query.id_tcc"], consultaPorCurso: true })
+	@UseGuards(GruposGuard)
+	@RequerGrupo(Permissoes.GRUPOS.PROFESSOR_CCR, Permissoes.GRUPOS.ADMIN)
 	@RequerPermissao(Permissoes.ORIENTACAO.VISUALIZAR, Permissoes.ORIENTACAO.VISUALIZAR_TODAS)
 	async retornaTodasOrientacoes(@Query() query: FiltrosOrientacoes) {
 		const orientacoes = await this.orientacoesService.obterTodasOrientacoes(query);
@@ -59,8 +67,14 @@ export class OrientacoesController {
 		return { message: "Orientação criada com sucesso", id: orientacao.id };
 	}
 
+	/**
+	 * Só a coordenação e o administrador: o DTO troca docente e TCC da orientação, e o orientador
+	 * (que tem ORIENTACAO.EDITAR) poderia se colocar como orientador de qualquer TCC.
+	 */
 	@Put()
 	@EscopoCurso({ orientacao: ["body.formData.id"], tcc: ["body.formData.id_tcc"] })
+	@UseGuards(GruposGuard)
+	@RequerGrupo(Permissoes.GRUPOS.PROFESSOR_CCR, Permissoes.GRUPOS.ADMIN)
 	@RequerPermissao(Permissoes.ORIENTACAO.EDITAR)
 	async atualizaOrientacao(@Body("formData") formData: AtualizarOrientacaoDto) {
 		await this.orientacoesService.atualizarOrientacao(formData);

@@ -45,10 +45,13 @@ export class ConvitesController {
 		);
 
 		// Convites de um TCC: a equipe só vê os dos próprios cursos (administrador, todos) ou dos próprios orientandos.
+		// Sem `id_tcc` (todos os convites), só a coordenação, limitada ao curso pelo EscopoCursoGuard: o orientador
+		// também tem CONVITE.VISUALIZAR_TODOS e veria os convites de todos os cursos.
 		const equipeLiberada =
 			temPermissaoTotal &&
-			(!query.id_tcc ||
-				(await this.permissoesService.podeVerTccDaEquipe(usuario.id as string, Number(query.id_tcc), Permissoes.CONVITE.VISUALIZAR_TODOS)));
+			(query.id_tcc
+				? await this.permissoesService.podeVerTccDaEquipe(usuario.id as string, Number(query.id_tcc), Permissoes.CONVITE.VISUALIZAR_TODOS)
+				: await this.permissoesService.ehCoordenacaoOuAdmin(usuario.id as string));
 
 		if (!equipeLiberada) {
 			// Restringe aos convites dos TCCs do próprio discente
@@ -116,7 +119,15 @@ export class ConvitesController {
 		@Param("codigo_docente") codigoDocente: string,
 		@Param("fase") fase: string,
 		@Body("aceito") aceito: boolean,
+		@UsuarioAtual() usuario: UsuarioEntity,
 	) {
+		// Fora da coordenação, cada docente só responde os convites endereçados a ele.
+		if (!(await this.permissoesService.ehCoordenacaoOuAdmin(usuario.id as string))) {
+			const meuCodigo = await this.permissoesService.codigoDocenteDoUsuario(usuario.id as string);
+			if (!meuCodigo || meuCodigo !== codigoDocente) {
+				throw new HttpException({ message: "Permissão negada: o convite é de outro docente" }, 403);
+			}
+		}
 		await this.convitesService.responderConvite(Number(id), codigoDocente, Number(fase), aceito);
 		return { message: `Convite ${aceito ? "aceito" : "rejeitado"} com sucesso` };
 	}
@@ -160,12 +171,17 @@ export class ConvitesController {
 	@RequerPermissao(Permissoes.CONVITE.VISUALIZAR, Permissoes.CONVITE.VISUALIZAR_TODOS)
 	async retornaConvitesDocente(
 		@Param("codigo") codigo: string,
-		@Query("ano") ano?: string,
-		@Query("semestre") semestre?: string,
-		@Query("desde_ano") desdeAno?: string,
-		@Query("desde_semestre") desdeSemestre?: string,
-		@Query("id_curso") idCurso?: string,
+		@Query("ano") ano: string | undefined,
+		@Query("semestre") semestre: string | undefined,
+		@Query("desde_ano") desdeAno: string | undefined,
+		@Query("desde_semestre") desdeSemestre: string | undefined,
+		@Query("id_curso") idCurso: string | undefined,
+		@UsuarioAtual() usuario: UsuarioEntity,
 	) {
+		// `codigo` é o ID do usuário do docente: fora da coordenação, só os próprios convites.
+		if (codigo !== usuario.id && !(await this.permissoesService.ehCoordenacaoOuAdmin(usuario.id as string))) {
+			throw new HttpException({ message: "Permissão negada: recurso pertence a outro usuário" }, 403);
+		}
 		const convites = await this.convitesService.obterConvitesDocente(codigo, {
 			ano,
 			semestre,

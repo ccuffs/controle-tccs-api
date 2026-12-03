@@ -12,7 +12,9 @@ import {
 	Query,
 	UseGuards,
 } from "@nestjs/common";
+import { RequerGrupo } from "../common/decorators/grupos.decorator";
 import { RequerPermissao } from "../common/decorators/permissoes.decorator";
+import { GruposGuard } from "../common/guards/grupos.guard";
 import { JwtAuthGuard } from "../common/guards/jwt-auth.guard";
 import { PermissoesGuard } from "../common/guards/permissoes.guard";
 import { Permissoes } from "../permissoes/permissoes.enum";
@@ -96,8 +98,11 @@ export class DatasDefesaController {
 		}
 	}
 
+	/** Só coordenação e administrador: o grupo orientador também tem OFERTA_TCC.DELETAR. */
 	@Delete(":ano/:semestre/:id_curso/:fase")
 	@EscopoCurso({ curso: ["params.id_curso"] })
+	@UseGuards(GruposGuard)
+	@RequerGrupo(Permissoes.GRUPOS.PROFESSOR_CCR, Permissoes.GRUPOS.ADMIN)
 	@RequerPermissao(Permissoes.OFERTA_TCC.DELETAR)
 	async deletaDataDefesa(
 		@Param("ano") ano: string,

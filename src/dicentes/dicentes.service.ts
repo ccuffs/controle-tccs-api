@@ -156,8 +156,9 @@ export class DicentesService {
 			return;
 		}
 
-		const permissoesUsuario = await this.permissoesService.buscarPermissoesDoUsuario(idUsuarioAutenticado);
-		const temPermissao = permissoesUsuario.some((permissao) => permissao.id === Permissoes.DICENTE.EDITAR);
+		// Dados de outro discente: só a coordenação (no próprio curso, pelo EscopoCursoGuard) e o
+		// administrador. DICENTE.EDITAR não basta: o grupo estudante também a tem.
+		const temPermissao = await this.permissoesService.ehCoordenacaoOuAdmin(idUsuarioAutenticado);
 
 		if (!temPermissao) {
 			throw new HttpException(

@@ -1,7 +1,6 @@
 // Precisa ser o primeiro import: módulos como AuthModule leem process.env.JWT_SECRET
 // na própria definição (`JwtModule.register(...)`), avaliada em tempo de import — antes
-// do ConfigModule.forRoot() rodar. Sem isso, o app assina tokens com o segredo padrão
-// (hardcoded) e todo token real emitido depois falha na verificação ("invalid signature").
+// do ConfigModule.forRoot() rodar. Sem isso, `segredoJwt()` não encontra JWT_SECRET e o app não sobe.
 import "dotenv/config";
 import "reflect-metadata";
 import { BadRequestException, ValidationPipe } from "@nestjs/common";

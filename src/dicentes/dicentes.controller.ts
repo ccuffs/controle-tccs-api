@@ -18,7 +18,9 @@ import * as fs from "fs";
 import { diskStorage } from "multer";
 import { extname } from "path";
 import { UsuarioAtual } from "../common/decorators/usuario-atual.decorator";
+import { RequerGrupo } from "../common/decorators/grupos.decorator";
 import { RequerPermissao } from "../common/decorators/permissoes.decorator";
+import { GruposGuard } from "../common/guards/grupos.guard";
 import { JwtAuthGuard } from "../common/guards/jwt-auth.guard";
 import { PermissoesGuard } from "../common/guards/permissoes.guard";
 import { UsuarioEntity } from "../database/entities";
@@ -63,9 +65,14 @@ export class DicentesController {
 		private readonly permissoesService: PermissoesService,
 	) {}
 
+	/**
+	 * Lista de discentes (cadastro da coordenação): só coordenação e administrador. Estudante e
+	 * orientador têm DICENTE.VISUALIZAR, mas nenhuma tela deles usa a lista com nomes e e-mails.
+	 */
 	@Get()
 	@EscopoCurso({ consultaPorCurso: true })
-	@UseGuards(JwtAuthGuard, PermissoesGuard)
+	@UseGuards(JwtAuthGuard, PermissoesGuard, GruposGuard)
+	@RequerGrupo(Permissoes.GRUPOS.PROFESSOR_CCR, Permissoes.GRUPOS.ADMIN)
 	@RequerPermissao(Permissoes.DICENTE.VISUALIZAR, Permissoes.DICENTE.VISUALIZAR_TODOS)
 	async retornaTodosDicentes(@Query() query: FiltrosTcc) {
 		const dicentes = await this.dicentesService.obterTodosDicentes(query);
@@ -84,6 +91,7 @@ export class DicentesController {
 
 	/** TCC do período + orientação para um discente recém-cadastrado (drawer de Discentes). */
 	@Post(":matricula/orientacao")
+	@EscopoCurso({ matricula: ["params.matricula"], curso: ["body.formData.id_curso"] })
 	@HttpCode(200)
 	@UseGuards(JwtAuthGuard, PermissoesGuard)
 	@RequerPermissao(Permissoes.DICENTE.CRIAR)

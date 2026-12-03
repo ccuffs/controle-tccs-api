@@ -252,6 +252,27 @@ export class PermissoesService {
 		return this.docenteVinculadoAoTcc(userId, idTcc);
 	}
 
+	/**
+	 * Coordenação (PROFESSOR_CCR) ou administrador. Usado nas rotas em que, fora da coordenação, o
+	 * usuário só age sobre o que é dele; o curso da coordenação continua limitado pelo EscopoCursoGuard.
+	 */
+	async ehCoordenacaoOuAdmin(userId: string): Promise<boolean> {
+		const grupos = await this.buscarGruposDoUsuario(userId).catch(() => [] as GrupoEntity[]);
+		return grupos.some((g) => g.id === Permissoes.GRUPOS.ADMIN || g.id === Permissoes.GRUPOS.PROFESSOR_CCR);
+	}
+
+	/** Indica se o usuário é o orientador principal do TCC (quem registra as notas da banca). */
+	async orientadorPrincipalDoTcc(userId: string, idTcc: number): Promise<boolean> {
+		if (!Number.isInteger(idTcc)) return false;
+		const codigo = await this.codigoDocenteDoUsuario(userId);
+		if (!codigo) return false;
+		const orientacao = await this.orientacaoModel.findOne({
+			attributes: ["id"],
+			where: { id_tcc: idTcc, codigo_docente: codigo, orientador: true },
+		});
+		return orientacao !== null;
+	}
+
 	/** Indica se o usuário é docente membro da banca de alguma defesa do TCC (leitura do TCC na avaliação). */
 	async docenteNaBancaDoTcc(userId: string, idTcc: number): Promise<boolean> {
 		if (!Number.isInteger(idTcc)) return false;

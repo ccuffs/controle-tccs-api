@@ -3,6 +3,7 @@ import { PassportStrategy } from "@nestjs/passport";
 import { InjectModel } from "@nestjs/sequelize";
 import { ExtractJwt, Strategy } from "passport-jwt";
 import { UsuarioEntity } from "../../database/entities";
+import { segredoJwt } from "../segredo-jwt";
 
 interface JwtPayload {
 	userId: string;
@@ -21,7 +22,7 @@ export class JwtStrategy extends PassportStrategy(Strategy, "jwt") {
 	) {
 		super({
 			jwtFromRequest: ExtractJwt.fromAuthHeaderAsBearerToken(),
-			secretOrKey: process.env.JWT_SECRET || "sua-chave-secreta-padrao",
+			secretOrKey: segredoJwt(),
 			algorithms: ["HS256"],
 		});
 	}

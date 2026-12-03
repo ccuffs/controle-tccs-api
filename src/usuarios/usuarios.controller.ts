@@ -12,12 +12,8 @@ export class UsuariosController {
 
 	/** Sugere o ID UFFS (e-mail institucional ou LDAP) para o drawer de cadastro. */
 	@Get("id-uffs")
-	@RequerPermissao(
-		Permissoes.DICENTE.CRIAR,
-		Permissoes.DICENTE.EDITAR,
-		Permissoes.DOCENTE.CRIAR,
-		Permissoes.DOCENTE.EDITAR,
-	)
+	// Só as permissões de cadastro: o grupo estudante tem DICENTE.EDITAR e consultaria o LDAP de qualquer pessoa.
+	@RequerPermissao(Permissoes.DICENTE.CRIAR, Permissoes.DOCENTE.CRIAR)
 	async buscarIdUffs(
 		@Query("email") email?: string,
 		@Query("nome") nome?: string,

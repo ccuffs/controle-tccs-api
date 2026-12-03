@@ -35,6 +35,23 @@ export class TemasTccController {
 		private readonly permissoesService: PermissoesService,
 	) {}
 
+	/**
+	 * Fora da coordenação (que fica no próprio curso pelo EscopoCursoGuard), o docente só mexe nos
+	 * próprios temas e vagas: os códigos informados e o dono do tema precisam ser o docente logado.
+	 */
+	private async exigirProprioDocente(usuario: UsuarioEntity, codigos: unknown[], idTema?: number): Promise<void> {
+		if (await this.permissoesService.ehCoordenacaoOuAdmin(usuario.id as string)) return;
+		const meuCodigo = await this.permissoesService.codigoDocenteDoUsuario(usuario.id as string);
+		const donos = codigos.filter((c) => c !== undefined && c !== null);
+		if (idTema !== undefined) {
+			const dono = await this.permissoesService.docenteDoTema(idTema);
+			if (dono) donos.push(dono);
+		}
+		if (!meuCodigo || donos.some((c) => String(c) !== meuCodigo)) {
+			throw new HttpException({ message: "Permissão negada: só é possível alterar os próprios temas" }, 403);
+		}
+	}
+
 	@Get()
 	@RequerPermissao(Permissoes.TEMA_TCC.VISUALIZAR, Permissoes.TEMA_TCC.VISUALIZAR_TODOS)
 	async retornaTodosTemasTcc(@UsuarioAtual() usuario: UsuarioEntity) {
@@ -85,14 +102,16 @@ export class TemasTccController {
 	@EscopoCurso({ docente: ["body.codigo_docente"], proprioDocente: ["body.codigo_docente"] })
 	@HttpCode(HttpStatus.CREATED)
 	@RequerPermissao(Permissoes.TEMA_TCC.CRIAR)
-	async criaTemaTcc(@Body() formData: CriarTemaTccDto) {
+	async criaTemaTcc(@Body() formData: CriarTemaTccDto, @UsuarioAtual() usuario: UsuarioEntity) {
+		await this.exigirProprioDocente(usuario, [formData.codigo_docente ?? ""]); // vazio também nega
 		return this.temasTccService.criarTemaTcc(formData);
 	}
 
 	@Put()
 	@EscopoCurso({ tema: ["body.id"], docente: ["body.codigo_docente"] })
 	@RequerPermissao(Permissoes.TEMA_TCC.EDITAR)
-	async atualizaTemaTcc(@Body() formData: AtualizarTemaTccDto) {
+	async atualizaTemaTcc(@Body() formData: AtualizarTemaTccDto, @UsuarioAtual() usuario: UsuarioEntity) {
+		await this.exigirProprioDocente(usuario, [formData.codigo_docente], Number(formData.id));
 		const sucesso = await this.temasTccService.atualizarTemaTcc(formData);
 
 		if (!sucesso) {
@@ -105,7 +124,8 @@ export class TemasTccController {
 	@Patch(":id/vagas")
 	@EscopoCurso({ tema: ["params.id"] })
 	@RequerPermissao(Permissoes.TEMA_TCC.EDITAR)
-	async atualizaVagasTemaTcc(@Param("id") id: string, @Body("vagas") vagas: number) {
+	async atualizaVagasTemaTcc(@Param("id") id: string, @Body("vagas") vagas: number, @UsuarioAtual() usuario: UsuarioEntity) {
+		await this.exigirProprioDocente(usuario, [], Number(id));
 		const sucesso = await this.temasTccService.atualizarVagasTemaTcc(Number(id), vagas);
 
 		if (!sucesso) {
@@ -122,9 +142,11 @@ export class TemasTccController {
 		@Param("codigo_docente") codigoDocente: string,
 		@Param("id_curso") idCurso: string,
 		@Body("vagas") vagas: number,
-		@Body("ano") ano?: number,
-		@Body("semestre") semestre?: number,
+		@Body("ano") ano: number | undefined,
+		@Body("semestre") semestre: number | undefined,
+		@UsuarioAtual() usuario: UsuarioEntity,
 	) {
+		await this.exigirProprioDocente(usuario, [codigoDocente]);
 		const docenteOferta = await this.temasTccService.atualizarVagasOfertaDocente(
 			codigoDocente,
 			idCurso,
@@ -137,7 +159,8 @@ export class TemasTccController {
 	@Delete(":id")
 	@EscopoCurso({ tema: ["params.id"] })
 	@RequerPermissao(Permissoes.TEMA_TCC.DELETAR)
-	async deletaTemaTcc(@Param("id") id: string) {
+	async deletaTemaTcc(@Param("id") id: string, @UsuarioAtual() usuario: UsuarioEntity) {
+		await this.exigirProprioDocente(usuario, [], Number(id));
 		const sucesso = await this.temasTccService.deletarTemaTcc(Number(id));
 
 		if (!sucesso) {

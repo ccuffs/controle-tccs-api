@@ -164,7 +164,7 @@ export class DisponibilidadeBancaController {
 	}
 
 	@Put(":ano/:semestre/:id_curso/:fase/:codigo_docente/:data_defesa/:hora_defesa")
-	@EscopoCurso({ curso: ["params.id_curso"], proprioDocente: ["params.codigo_docente"] })
+	@EscopoCurso({ curso: ["params.id_curso", "body.id_curso"], proprioDocente: ["params.codigo_docente"] })
 	@UseGuards(GruposGuard)
 	@RequerGrupo(Permissoes.GRUPOS.BANCA, Permissoes.GRUPOS.ORIENTADOR, Permissoes.GRUPOS.PROFESSOR, Permissoes.GRUPOS.PROFESSOR_CCR, Permissoes.GRUPOS.ADMIN)
 	@RequerPermissao(Permissoes.DISPONIBILIDADE_BANCA.EDITAR)
@@ -179,7 +179,8 @@ export class DisponibilidadeBancaController {
 		@Body() body: Record<string, unknown>,
 		@UsuarioAtual() usuario: UsuarioEntity,
 	) {
-		await this.garantirProprioDocente(usuario, [codigoDocente]);
+		// O corpo só tem campos da chave: fora da coordenação, nenhum deles pode levar a linha para outro docente.
+		await this.garantirProprioDocente(usuario, body.codigo_docente === undefined ? [codigoDocente] : [codigoDocente, body.codigo_docente]);
 		try {
 			const { disponivel: _disponivel, ...dadosDisponibilidade } = body;
 			const atualizada = await this.disponibilidadeBancaService.atualizarDisponibilidade(
