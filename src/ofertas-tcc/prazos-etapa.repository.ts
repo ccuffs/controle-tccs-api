@@ -1,6 +1,6 @@
 import { Injectable } from "@nestjs/common";
 import { InjectModel } from "@nestjs/sequelize";
-import { WhereOptions } from "sequelize";
+import { Op, WhereOptions } from "sequelize";
 import { PrazoEtapaTccEntity } from "../database/entities";
 import type { OfertaTccChave } from "./ofertas-tcc.repository";
 
@@ -33,6 +33,16 @@ export class PrazosEtapaRepository {
 				["fase", "ASC"],
 				["data_limite", "ASC"],
 			],
+		});
+	}
+
+	/** Prazos de várias ofertas de uma vez. */
+	buscarDasOfertas(chaves: OfertaTccChave[]): Promise<PrazoEtapaTccEntity[]> {
+		if (chaves.length === 0) return Promise.resolve([]);
+		return this.prazoModel.findAll({
+			where: { [Op.or]: chaves.map((c) => ({ ...c })) },
+			attributes: ["ano", "semestre", "id_curso", "fase", "marco", "data_limite"],
+			raw: true,
 		});
 	}
 

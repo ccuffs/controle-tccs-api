@@ -120,7 +120,7 @@ export class AcompanhamentoRepository {
 				},
 				{
 					model: DefesaEntity,
-					attributes: ["membro_banca", "fase", "avaliacao", "orientador"],
+					attributes: ["membro_banca", "fase", "avaliacao", "orientador", "data_defesa"],
 					required: false,
 					separate: true,
 				},

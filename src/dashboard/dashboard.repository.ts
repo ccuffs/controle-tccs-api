@@ -10,6 +10,7 @@ import {
 	DefesaEntity,
 	DicenteEntity,
 	DocenteDisponibilidadeBancaEntity,
+	DocenteEntity,
 	OrientacaoEntity,
 	OrientadorCursoEntity,
 	TrabalhoConclusaoEntity,
@@ -196,9 +197,19 @@ export class DashboardRepository {
 	}
 
 	/** TCCs da oferta com orientações, convites e defesas, para calcular as pendências. */
-	buscarTccsParaPendencias(where: WhereOptions, codigoDocente?: string): Promise<TrabalhoConclusaoEntity[]> {
+	/** Com `paraAtrasos`, traz também o conteúdo, a aprovação, a data das defesas e o nome do orientador. */
+	buscarTccsParaPendencias(where: WhereOptions, codigoDocente?: string, paraAtrasos = false): Promise<TrabalhoConclusaoEntity[]> {
 		return this.trabalhoConclusaoModel.findAll({
-			attributes: ["id", "matricula", "fase", "etapa", "id_curso", "ano", "semestre"],
+			attributes: [
+				"id",
+				"matricula",
+				"fase",
+				"etapa",
+				"id_curso",
+				"ano",
+				"semestre",
+				...(paraAtrasos ? ["tema", "titulo", "resumo", "aprovado_projeto", "aprovado_tcc"] : []),
+			],
 			where,
 			include: [
 				{ model: DicenteEntity, attributes: ["matricula", "nome"] },
@@ -208,13 +219,18 @@ export class DashboardRepository {
 					attributes: ["codigo_docente", "orientador"],
 					where: codigoDocente ? { codigo_docente: codigoDocente, orientador: true } : { orientador: true },
 					required: Boolean(codigoDocente),
+					include: paraAtrasos ? [{ model: DocenteEntity, attributes: ["nome"], required: false }] : [],
 				},
 				{
 					model: ConviteEntity,
 					attributes: ["codigo_docente", "fase", "orientacao", "data_feedback", "aceito"],
 					separate: true,
 				},
-				{ model: DefesaEntity, attributes: ["membro_banca", "fase", "orientador"], separate: true },
+				{
+					model: DefesaEntity,
+					attributes: ["membro_banca", "fase", "orientador", ...(paraAtrasos ? ["data_defesa"] : [])],
+					separate: true,
+				},
 			],
 		});
 	}

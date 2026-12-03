@@ -1,7 +1,8 @@
 import { HttpException, Injectable } from "@nestjs/common";
 import { literal, Op } from "sequelize";
 import { calcularProgresso, rotuloEtapa, rotuloFase } from "../common/etapas-tcc";
-import { calcularPendenciasTcc } from "../common/pendencias-tcc";
+import { calcularAtrasosTcc, calcularPendenciasTcc } from "../common/pendencias-tcc";
+import { type ContextoPrazos, PrazosTccService } from "../ofertas-tcc/prazos-tcc.service";
 import { Permissoes } from "../permissoes/permissoes.enum";
 import { PermissoesService } from "../permissoes/permissoes.service";
 import { AcompanhamentoRepository } from "./acompanhamento.repository";
@@ -35,6 +36,7 @@ interface DefesaJson {
 	fase: number;
 	avaliacao: number | null;
 	orientador: boolean;
+	data_defesa: string | Date | null;
 }
 
 interface TccJson {
@@ -69,6 +71,7 @@ export class AcompanhamentoService {
 	constructor(
 		private readonly acompanhamentoRepository: AcompanhamentoRepository,
 		private readonly permissoesService: PermissoesService,
+		private readonly prazosTccService: PrazosTccService,
 	) {}
 
 	async listar(filtros: FiltrosAcompanhamentoDto, idUsuario: string) {
@@ -112,10 +115,11 @@ export class AcompanhamentoService {
 		const tccs = await this.acompanhamentoRepository.buscarDetalhes(idsPagina);
 
 		const porId = new Map(tccs.map((t) => [t.id, t]));
+		const prazos = await this.prazosTccService.contexto(tccs);
 		const itens = idsPagina
 			.map((id) => porId.get(id))
 			.filter((t): t is NonNullable<typeof t> => Boolean(t))
-			.map((t) => this.montarItem(t.toJSON() as TccJson));
+			.map((t) => this.montarItem(t.toJSON() as TccJson, prazos));
 
 		return {
 			pagina,
@@ -152,7 +156,7 @@ export class AcompanhamentoService {
 		return { codigoDocente: docente.codigo, cursos: null };
 	}
 
-	private montarItem(t: TccJson) {
+	private montarItem(t: TccJson, prazos: ContextoPrazos) {
 		const fase = Number(t.fase);
 		const etapa = t.etapa === null || t.etapa === undefined ? 0 : Number(t.etapa);
 		const aprovado = fase === 2 ? Boolean(t.aprovado_tcc) : Boolean(t.aprovado_projeto);
@@ -173,6 +177,22 @@ export class AcompanhamentoService {
 			.filter((n): n is number => n !== null && n !== undefined)
 			.map(Number);
 		const notaMedia = notas.length ? Math.round((notas.reduce((a, b) => a + b, 0) / notas.length) * 10) / 10 : null;
+
+		// Prazos do Calendário do semestre: só TCCs do período atual, ainda não aprovados.
+		const { atrasos, proximo_prazo } = calcularAtrasosTcc({
+			fase,
+			etapa,
+			temOrientador: Boolean(orientador),
+			convites: t.convites || [],
+			defesas: t.defesas || [],
+			tema: t.tema,
+			titulo: t.titulo,
+			resumo: t.resumo,
+			aprovado,
+			prazos: prazos.prazosDe(t),
+			periodoAtual: prazos.periodoAtual(t),
+			hoje: prazos.hoje,
+		});
 
 		return {
 			id_tcc: t.id,
@@ -202,6 +222,8 @@ export class AcompanhamentoService {
 				convites: t.convites || [],
 				defesas: t.defesas || [],
 			}),
+			atrasos,
+			proximo_prazo,
 		};
 	}
 }

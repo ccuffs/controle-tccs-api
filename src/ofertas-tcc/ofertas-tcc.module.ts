@@ -7,6 +7,7 @@ import { OfertasTccController } from "./ofertas-tcc.controller";
 import { OfertasTccRepository } from "./ofertas-tcc.repository";
 import { OfertasTccService } from "./ofertas-tcc.service";
 import { PrazosEtapaRepository } from "./prazos-etapa.repository";
+import { PrazosTccService } from "./prazos-tcc.service";
 
 @Module({
 	imports: [
@@ -15,7 +16,7 @@ import { PrazosEtapaRepository } from "./prazos-etapa.repository";
 		AnoSemestreModule,
 	],
 	controllers: [OfertasTccController],
-	providers: [OfertasTccRepository, OfertasTccService, PrazosEtapaRepository],
-	exports: [OfertasTccService],
+	providers: [OfertasTccRepository, OfertasTccService, PrazosEtapaRepository, PrazosTccService],
+	exports: [OfertasTccService, PrazosTccService],
 })
 export class OfertasTccModule {}

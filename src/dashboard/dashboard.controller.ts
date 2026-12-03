@@ -117,6 +117,13 @@ export class DashboardController {
 		return this.dashboardService.calcularEstudantesSemConviteBanca(await this.escopo.aplicar(usuario.id as string, query));
 	}
 
+	/** Discentes com etapa atrasada pelos prazos do Calendário do semestre (período atual). */
+	@Get("etapas-atrasadas")
+	@EscopoCurso({ consultaPorCurso: true })
+	async listarEtapasAtrasadas(@Query() query: FiltrosDashboardDto, @UsuarioAtual() usuario: UsuarioEntity) {
+		return this.dashboardService.calcularEtapasAtrasadas(await this.escopo.aplicar(usuario.id as string, query));
+	}
+
 	@Get("docentes-sem-disponibilidade-banca")
 	@EscopoCurso({ consultaPorCurso: true })
 	async listarDocentesSemDisponibilidadeBanca(@Query() query: FiltrosDashboardDto, @UsuarioAtual() usuario: UsuarioEntity) {

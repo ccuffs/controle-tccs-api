@@ -3,7 +3,13 @@ import { Op } from "sequelize";
 import { AnoSemestreService } from "../ano-semestre/ano-semestre.service";
 import { rotuloEtapa, rotuloFase } from "../common/etapas-tcc";
 import { gerarIcs, type EventoCalendario } from "../common/ical";
-import { calcularPendenciasTcc, type ConvitePendencia, type DefesaPendencia } from "../common/pendencias-tcc";
+import {
+	calcularAtrasosTcc,
+	calcularPendenciasTcc,
+	type ConvitePendencia,
+	type DefesaPendencia,
+} from "../common/pendencias-tcc";
+import { PrazosTccService } from "../ofertas-tcc/prazos-tcc.service";
 import { DicenteEntity, DocenteEntity, OrientacaoEntity, TrabalhoConclusaoEntity } from "../database/entities";
 import { DashboardRepository } from "./dashboard.repository";
 import { FiltrosDashboardDto } from "./dto/filtros-dashboard.dto";
@@ -28,6 +34,7 @@ export class DashboardService {
 	constructor(
 		private readonly dashboardRepository: DashboardRepository,
 		private readonly anoSemestreService: AnoSemestreService,
+		private readonly prazosTccService: PrazosTccService,
 	) {}
 
 	private async resolverOfertaAlvo(ano?: string, semestre?: string): Promise<OfertaAlvo> {
@@ -830,6 +837,10 @@ export class DashboardService {
 		const datas = await this.dashboardRepository.buscarDatasDefesa({ ano: anoAlvo, semestre: semestreAlvo });
 		const prazoPorOferta = new Map<string, string | null>();
 		for (const d of datas) prazoPorOferta.set(`${d.id_curso}|${d.fase}`, (d.inicio as string | null) ?? null);
+		// Prazo do convite da banca no Calendário do semestre (só no período atual).
+		const prazos = await this.prazosTccService.contexto(
+			tccs.map((t) => ({ ano: t.ano, semestre: t.semestre, id_curso: t.id_curso, fase: t.fase })),
+		);
 
 		const itens = tccs.flatMap((tcc) => {
 			const t = tcc.toJSON() as unknown as {
@@ -867,11 +878,109 @@ export class DashboardService {
 					etapa_label: rotuloEtapa(etapa, faseTcc),
 					pendencia,
 					prazo: prazoPorOferta.get(`${t.id_curso}|${faseTcc}`) ?? null,
+					prazo_convite:
+						prazos
+							.prazosDe({ ano: anoAlvo, semestre: semestreAlvo, id_curso: t.id_curso, fase: faseTcc })
+							.find((p) => p.marco === "CONVITE_BANCA")?.data_limite ?? null,
 				},
 			];
 		});
 
 		itens.sort((a, b) => String(a.nome).localeCompare(String(b.nome), "pt"));
+
+		return {
+			ano: anoAlvo,
+			semestre: semestreAlvo,
+			fase: fase ? parseInt(fase, 10) : undefined,
+			id_curso: id_curso ? parseInt(id_curso, 10) : undefined,
+			codigo_docente: codigo_docente ? String(codigo_docente) : undefined,
+			total: itens.length,
+			itens,
+		};
+	}
+
+	/**
+	 * Discentes com etapa atrasada pelos prazos do Calendário do semestre (só o período atual,
+	 * TCCs ainda não aprovados). Com `codigo_docente`, só os orientandos do docente.
+	 */
+	async calcularEtapasAtrasadas(filtros: FiltrosDashboardDto) {
+		const { id_curso, fase, codigo_docente } = filtros;
+		const { ano: anoAlvo, semestre: semestreAlvo } = await this.resolverOfertaAlvo(filtros.ano, filtros.semestre);
+
+		const tccWhere: Record<string, number> = { ano: anoAlvo, semestre: semestreAlvo };
+		if (fase) tccWhere.fase = parseInt(fase, 10);
+		if (id_curso) tccWhere.id_curso = parseInt(id_curso, 10);
+
+		const tccs = await this.dashboardRepository.buscarTccsParaPendencias(
+			tccWhere,
+			codigo_docente ? String(codigo_docente) : undefined,
+			true,
+		);
+		const prazos = await this.prazosTccService.contexto(
+			tccs.map((t) => ({ ano: t.ano, semestre: t.semestre, id_curso: t.id_curso, fase: t.fase })),
+		);
+
+		const itens = tccs.flatMap((tcc) => {
+			const t = tcc.toJSON() as unknown as {
+				id: number;
+				ano: number;
+				semestre: number;
+				matricula: string;
+				id_curso: number;
+				fase: number;
+				etapa: number | null;
+				tema: string | null;
+				titulo: string | null;
+				resumo: string | null;
+				aprovado_projeto: boolean;
+				aprovado_tcc: boolean;
+				dicente?: { matricula: string; nome: string };
+				curso?: { nome: string };
+				orientacoes?: { orientador: boolean; codigo_docente: string; docente?: { nome: string | null } | null }[];
+				convites?: ConvitePendencia[];
+				defesas?: DefesaPendencia[];
+			};
+			const faseTcc = Number(t.fase);
+			const etapa = t.etapa ?? 0;
+			const orientador = (t.orientacoes || []).find((o) => o.orientador);
+			const { atrasos } = calcularAtrasosTcc({
+				fase: faseTcc,
+				etapa,
+				temOrientador: Boolean(orientador),
+				convites: t.convites || [],
+				defesas: t.defesas || [],
+				tema: t.tema,
+				titulo: t.titulo,
+				resumo: t.resumo,
+				aprovado: faseTcc === 2 ? Boolean(t.aprovado_tcc) : Boolean(t.aprovado_projeto),
+				prazos: prazos.prazosDe(t),
+				periodoAtual: prazos.periodoAtual(t),
+				hoje: prazos.hoje,
+			});
+			if (atrasos.length === 0) return [];
+			return [
+				{
+					id_tcc: t.id,
+					matricula: String(t.dicente?.matricula || t.matricula || ""),
+					nome: t.dicente?.nome || "",
+					id_curso: t.id_curso,
+					nomeCurso: t.curso?.nome || "",
+					fase: faseTcc,
+					faseLabel: faseTcc === 1 ? "Projeto" : "TCC",
+					etapa,
+					etapa_label: rotuloEtapa(etapa, faseTcc),
+					orientador: orientador ? orientador.docente?.nome || orientador.codigo_docente : null,
+					atrasos,
+				},
+			];
+		});
+
+		// Mais atrasado primeiro (prazo vencido mais antigo), depois pelo nome.
+		itens.sort(
+			(a, b) =>
+				(a.atrasos[0]?.data_limite ?? "").localeCompare(b.atrasos[0]?.data_limite ?? "") ||
+				String(a.nome).localeCompare(String(b.nome), "pt"),
+		);
 
 		return {
 			ano: anoAlvo,

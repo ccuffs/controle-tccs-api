@@ -15,6 +15,7 @@ import {
 	OrientadorCursoEntity,
 	TrabalhoConclusaoEntity,
 } from "../database/entities";
+import { OfertasTccModule } from "../ofertas-tcc/ofertas-tcc.module";
 import { PermissoesModule } from "../permissoes/permissoes.module";
 import { AgendaPublicaController } from "./agenda-publica.controller";
 import { DashboardController } from "./dashboard.controller";
@@ -40,6 +41,7 @@ import { EscopoDocenteService } from "./escopo-docente.service";
 		]),
 		PermissoesModule,
 		AnoSemestreModule,
+		OfertasTccModule,
 	],
 	controllers: [DashboardController, AgendaPublicaController],
 	providers: [DashboardRepository, DashboardService, EscopoDocenteService],
