@@ -8,6 +8,7 @@ import {
 	OrientacaoEntity,
 	TrabalhoConclusaoEntity,
 } from "../database/entities";
+import { NotificacoesModule } from "../notificacoes/notificacoes.module";
 import { OfertasTccModule } from "../ofertas-tcc/ofertas-tcc.module";
 import { PermissoesModule } from "../permissoes/permissoes.module";
 import { AcompanhamentoRepository } from "./acompanhamento.repository";
@@ -24,7 +25,7 @@ import { OrientacoesService } from "./orientacoes.service";
 			DocenteEntity,
 			ConviteEntity,
 			DefesaEntity,
-		]), PermissoesModule, OfertasTccModule],
+		]), PermissoesModule, OfertasTccModule, NotificacoesModule],
 	controllers: [OrientacoesController],
 	providers: [OrientacoesRepository, OrientacoesService, AcompanhamentoRepository, AcompanhamentoService],
 	exports: [OrientacoesService, OrientacoesRepository],

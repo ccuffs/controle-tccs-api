@@ -6,6 +6,7 @@ import { DatasDefesaRepository } from "../datas-defesa/datas-defesa.repository";
 import { DefesaEntity, OrientacaoEntity, TrabalhoConclusaoEntity } from "../database/entities";
 import { DocentesRepository } from "../docentes/docentes.repository";
 import { escaparHtml } from "../common/escapar-html";
+import { AvisosTccService } from "../notificacoes/avisos-tcc.service";
 import { AdicionarMembroExternoDto } from "./dto/membro-externo.dto";
 import { AgendarDefesaDto } from "./dto/agendar-defesa.dto";
 import { AtualizarDefesaDto } from "./dto/atualizar-defesa.dto";
@@ -105,6 +106,7 @@ export class DefesasService {
 		@InjectModel(TrabalhoConclusaoEntity)
 		private readonly tccModel: typeof TrabalhoConclusaoEntity,
 		private readonly datasDefesaRepository: DatasDefesaRepository,
+		private readonly avisos: AvisosTccService,
 	) {}
 
 	/**
@@ -160,21 +162,38 @@ export class DefesasService {
 	/** Ao lançar uma nota, a aprovação da fase é gravada assim que todos os membros tiverem avaliado. */
 	async atualizarDefesa(idTcc: number, membroBanca: string, formData: AtualizarDefesaDto): Promise<boolean> {
 		const fase = formData.fase ?? null;
+		const completasAntes = formData.avaliacao !== undefined ? await this.defesasRepository.fasesComNotasCompletas(idTcc) : null;
 		const atualizou = await this.defesasRepository.atualizarDefesa(idTcc, membroBanca, formData as unknown as Partial<DefesaEntity>, fase);
-		if (atualizou && formData.avaliacao !== undefined) {
-			await this.defesasRepository.sincronizarAprovacaoPelasNotas(idTcc, fase !== null ? [Number(fase)] : undefined);
+		if (atualizou && completasAntes) {
+			const resultados = await this.defesasRepository.sincronizarAprovacaoPelasNotas(idTcc, fase !== null ? [Number(fase)] : undefined);
+			await this.avisarResultado(idTcc, resultados, completasAntes);
 		}
 		return atualizou;
 	}
 
 	async registrarAvaliacaoDefesa(idTcc: number, avaliacao: number): Promise<boolean> {
+		const completasAntes = await this.defesasRepository.fasesComNotasCompletas(idTcc);
 		const atualizou = await this.defesasRepository.registrarAvaliacaoDefesa(idTcc, avaliacao);
-		if (atualizou) await this.defesasRepository.sincronizarAprovacaoPelasNotas(idTcc);
+		if (atualizou) await this.avisarResultado(idTcc, await this.defesasRepository.sincronizarAprovacaoPelasNotas(idTcc), completasAntes);
 		return atualizou;
 	}
 
+	/**
+	 * Resultado avisado quando a última nota da fase é lançada, e de novo só se uma nota corrigida
+	 * inverter o resultado (corrigir sem mudar o resultado não gera aviso).
+	 */
+	private avisarResultado(idTcc: number, resultados: { fase: number; aprovado: boolean; mudou: boolean }[], completasAntes: Set<number>) {
+		return this.avisos.resultadoDefesa(
+			idTcc,
+			resultados.filter((r) => r.mudou || !completasAntes.has(r.fase)),
+		);
+	}
+
 	async deletarDefesa(idTcc: number, membroBanca: string, fase: number) {
-		return this.defesasRepository.deletarDefesaComRestauracao(idTcc, membroBanca, fase, calcularHorarios);
+		const antes = await this.avisos.situacaoDefesa(idTcc, fase);
+		const resultado = await this.defesasRepository.deletarDefesaComRestauracao(idTcc, membroBanca, fase, calcularHorarios);
+		if (resultado.sucesso) await this.avisos.defesaAlterada(idTcc, fase, antes, await this.avisos.situacaoDefesa(idTcc, fase));
+		return resultado;
 	}
 
 	async gerenciarBancaDefesa(dados: GerenciarBancaDto) {
@@ -182,7 +201,9 @@ export class DefesasService {
 			throw new HttpException({ message: "Parâmetros inválidos" }, 400);
 		}
 
-		return this.defesasRepository.gerenciarBancaDefesa({
+		const fase = Number(dados.fase);
+		const antes = await this.avisos.situacaoDefesa(dados.id_tcc, fase);
+		const resultado = await this.defesasRepository.gerenciarBancaDefesa({
 			id_tcc: dados.id_tcc,
 			fase: dados.fase,
 			membros_novos: dados.membros_novos,
@@ -193,6 +214,8 @@ export class DefesasService {
 			alteracoes: dados.alteracoes,
 			local: dados.local === undefined ? undefined : dados.local?.trim() || null,
 		});
+		await this.avisos.defesaAlterada(dados.id_tcc, fase, antes, await this.avisos.situacaoDefesa(dados.id_tcc, fase));
+		return resultado;
 	}
 
 	async agendarDefesa(dados: AgendarDefesaDto) {
@@ -208,7 +231,9 @@ export class DefesasService {
 			throw new HttpException({ message: "Parâmetros inválidos" }, 400);
 		}
 
-		return this.defesasRepository.agendarDefesa(
+		const fase = Number(dados.fase);
+		const antes = await this.avisos.situacaoDefesa(dados.id_tcc, fase);
+		const resultado = await this.defesasRepository.agendarDefesa(
 			{
 				id_tcc: dados.id_tcc,
 				fase: dados.fase,
@@ -220,6 +245,8 @@ export class DefesasService {
 			},
 			calcularHorarios,
 		);
+		await this.avisos.defesaAlterada(dados.id_tcc, fase, antes, await this.avisos.situacaoDefesa(dados.id_tcc, fase));
+		return resultado;
 	}
 
 	async adicionarMembroExterno(idUsuario: string, dados: AdicionarMembroExternoDto) {

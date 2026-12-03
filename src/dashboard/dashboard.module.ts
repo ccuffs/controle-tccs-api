@@ -15,6 +15,7 @@ import {
 	OrientadorCursoEntity,
 	TrabalhoConclusaoEntity,
 } from "../database/entities";
+import { NotificacoesModule } from "../notificacoes/notificacoes.module";
 import { OfertasTccModule } from "../ofertas-tcc/ofertas-tcc.module";
 import { PermissoesModule } from "../permissoes/permissoes.module";
 import { AgendaPublicaController } from "./agenda-publica.controller";
@@ -22,6 +23,7 @@ import { DashboardController } from "./dashboard.controller";
 import { DashboardRepository } from "./dashboard.repository";
 import { DashboardService } from "./dashboard.service";
 import { EscopoDocenteService } from "./escopo-docente.service";
+import { LembretesService } from "./lembretes.service";
 
 @Module({
 	imports: [
@@ -42,8 +44,9 @@ import { EscopoDocenteService } from "./escopo-docente.service";
 		PermissoesModule,
 		AnoSemestreModule,
 		OfertasTccModule,
+		NotificacoesModule,
 	],
 	controllers: [DashboardController, AgendaPublicaController],
-	providers: [DashboardRepository, DashboardService, EscopoDocenteService],
+	providers: [DashboardRepository, DashboardService, EscopoDocenteService, LembretesService],
 })
 export class DashboardModule {}

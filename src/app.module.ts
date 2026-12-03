@@ -17,6 +17,7 @@ import { DefesasModule } from "./defesas/defesas.module";
 import { DicentesModule } from "./dicentes/dicentes.module";
 import { DisponibilidadeBancaModule } from "./disponibilidade-banca/disponibilidade-banca.module";
 import { DocentesModule } from "./docentes/docentes.module";
+import { NotificacoesModule } from "./notificacoes/notificacoes.module";
 import { OfertasTccModule } from "./ofertas-tcc/ofertas-tcc.module";
 import { OrientacoesModule } from "./orientacoes/orientacoes.module";
 import { OrientadoresModule } from "./orientadores/orientadores.module";
@@ -49,6 +50,7 @@ import { UsuariosModule } from "./usuarios/usuarios.module";
 		DashboardModule,
 		DeclaracoesModule,
 		UsuariosModule,
+		NotificacoesModule,
 	],
 	controllers: [AppController],
 	providers: [{ provide: APP_INTERCEPTOR, useClass: AuditoriaInterceptor }],

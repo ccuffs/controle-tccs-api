@@ -1,4 +1,4 @@
-import { Controller, Get, NotFoundException, Query, Res, UseGuards } from "@nestjs/common";
+import { Body, Controller, Get, HttpCode, NotFoundException, Post, Query, Res, UseGuards } from "@nestjs/common";
 import type { Response } from "express";
 import { icsHabilitado } from "../common/ical";
 import { RequerGrupo } from "../common/decorators/grupos.decorator";
@@ -9,6 +9,8 @@ import { UsuarioEntity } from "../database/entities";
 import { Permissoes } from "../permissoes/permissoes.enum";
 import { DashboardService } from "./dashboard.service";
 import { FiltrosDashboardDto } from "./dto/filtros-dashboard.dto";
+import { LembrarDocentesDto, LembrarEstudantesDto } from "./dto/lembrar.dto";
+import { LembretesService } from "./lembretes.service";
 import { EscopoDocenteService } from "./escopo-docente.service";
 import { EscopoCurso } from "../common/escopo-curso/escopo-curso";
 
@@ -26,6 +28,7 @@ export class DashboardController {
 	constructor(
 		private readonly dashboardService: DashboardService,
 		private readonly escopo: EscopoDocenteService,
+		private readonly lembretes: LembretesService,
 	) {}
 
 	@Get("orientadores-definidos")
@@ -121,6 +124,15 @@ export class DashboardController {
 		return this.dashboardService.calcularEstudantesSemConviteBanca(await this.escopo.aplicar(usuario.id as string, query));
 	}
 
+	/** Lembrete no sistema aos discentes da lista (no máximo um a cada 20 h por discente). */
+	@Post("estudantes-sem-convite-banca/lembrar")
+	@HttpCode(200)
+	@RequerGrupo(Permissoes.GRUPOS.ADMIN, Permissoes.GRUPOS.PROFESSOR_CCR)
+	@EscopoCurso({ consultaPorCurso: true })
+	lembrarEstudantesSemConviteBanca(@Query() query: FiltrosDashboardDto, @Body() corpo: LembrarEstudantesDto) {
+		return this.lembretes.lembrarEstudantesSemConviteBanca(query, corpo?.matriculas);
+	}
+
 	/** Discentes com etapa atrasada pelos prazos do Calendário do semestre (período atual). */
 	@Get("etapas-atrasadas")
 	@EscopoCurso({ consultaPorCurso: true })
@@ -132,5 +144,14 @@ export class DashboardController {
 	@EscopoCurso({ consultaPorCurso: true })
 	async listarDocentesSemDisponibilidadeBanca(@Query() query: FiltrosDashboardDto, @UsuarioAtual() usuario: UsuarioEntity) {
 		return this.dashboardService.calcularDocentesSemDisponibilidadeBanca(await this.escopo.aplicar(usuario.id as string, query));
+	}
+
+	/** Lembrete no sistema aos docentes da lista (no máximo um a cada 20 h por docente). */
+	@Post("docentes-sem-disponibilidade-banca/lembrar")
+	@HttpCode(200)
+	@RequerGrupo(Permissoes.GRUPOS.ADMIN, Permissoes.GRUPOS.PROFESSOR_CCR)
+	@EscopoCurso({ consultaPorCurso: true })
+	lembrarDocentesSemDisponibilidade(@Query() query: FiltrosDashboardDto, @Body() corpo: LembrarDocentesDto) {
+		return this.lembretes.lembrarDocentesSemDisponibilidade(query, corpo?.codigos);
 	}
 }

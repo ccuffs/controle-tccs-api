@@ -145,9 +145,15 @@ export class DefesasRepository {
 	 * com todos os membros avaliados, aprova se a média for 6,0 ou mais e reprova se for menor
 	 * (mesma regra da ata). Com nota faltando, não altera nada.
 	 */
-	async sincronizarAprovacaoPelasNotas(idTcc: number, fases?: number[]): Promise<void> {
+	async sincronizarAprovacaoPelasNotas(
+		idTcc: number,
+		fases?: number[],
+	): Promise<{ fase: number; aprovado: boolean; mudou: boolean }[]> {
 		const defesas = await this.defesaModel.findAll({ where: { id_tcc: idTcc }, attributes: ["fase", "avaliacao"] });
 		const fasesAlvo = fases ?? [...new Set(defesas.map((d) => Number(d.fase)))];
+		const tcc = await this.trabalhoConclusaoModel.findByPk(idTcc, { attributes: ["aprovado_projeto", "aprovado_tcc"] });
+		// Fases com todas as notas e se o resultado gravado mudou (o aviso ao discente depende disso).
+		const resultados: { fase: number; aprovado: boolean; mudou: boolean }[] = [];
 
 		for (const fase of fasesAlvo) {
 			const daFase = defesas.filter((d) => Number(d.fase) === fase);
@@ -156,8 +162,22 @@ export class DefesasRepository {
 
 			const media = notas.reduce((soma, n) => soma + Number(n), 0) / notas.length;
 			const campo = fase === 2 ? "aprovado_tcc" : "aprovado_projeto";
-			await this.trabalhoConclusaoModel.update({ [campo]: media >= MEDIA_APROVACAO }, { where: { id: idTcc } });
+			const aprovado = media >= MEDIA_APROVACAO;
+			await this.trabalhoConclusaoModel.update({ [campo]: aprovado }, { where: { id: idTcc } });
+			resultados.push({ fase, aprovado, mudou: !!tcc && tcc.get(campo) !== aprovado });
 		}
+		return resultados;
+	}
+
+	/** Fases do TCC em que todos os membros da banca já têm nota. */
+	async fasesComNotasCompletas(idTcc: number): Promise<Set<number>> {
+		const defesas = await this.defesaModel.findAll({ where: { id_tcc: idTcc }, attributes: ["fase", "avaliacao"] });
+		const completas = new Set<number>();
+		for (const fase of new Set(defesas.map((d) => Number(d.fase)))) {
+			const daFase = defesas.filter((d) => Number(d.fase) === fase);
+			if (daFase.every((d) => d.avaliacao !== null && d.avaliacao !== undefined)) completas.add(fase);
+		}
+		return completas;
 	}
 
 	async registrarAvaliacaoDefesa(idTcc: number, avaliacao: number): Promise<boolean> {

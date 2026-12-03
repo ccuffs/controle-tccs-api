@@ -2,6 +2,7 @@ import { HttpException, Injectable } from "@nestjs/common";
 import { InjectConnection } from "@nestjs/sequelize";
 import { Sequelize } from "sequelize";
 import { OrientacaoEntity } from "../database/entities";
+import { AvisosTccService } from "../notificacoes/avisos-tcc.service";
 import { AtualizarOrientacaoDto } from "./dto/atualizar-orientacao.dto";
 import { CriarOrientacaoDto } from "./dto/criar-orientacao.dto";
 import { FiltrosOrientacoes, OrientacoesRepository } from "./orientacoes.repository";
@@ -11,6 +12,7 @@ export class OrientacoesService {
 	constructor(
 		private readonly orientacoesRepository: OrientacoesRepository,
 		@InjectConnection() private readonly sequelize: Sequelize,
+		private readonly avisos: AvisosTccService,
 	) {}
 
 	obterTodasOrientacoes(filtros: FiltrosOrientacoes): Promise<OrientacaoEntity[]> {
@@ -35,14 +37,16 @@ export class OrientacoesService {
 			}
 		}
 
-		if (!dados.orientador) return this.orientacoesRepository.criarOrientacao(dados);
-
 		// Orientador principal definido: convite dele aceito (criado, se não houver) e os pendentes encerrados.
-		return this.sequelize.transaction(async (transaction) => {
-			const orientacao = await this.orientacoesRepository.criarOrientacao(dados, transaction);
-			await this.orientacoesRepository.registrarOrientadorNosConvites(dados.id_tcc, dados.codigo_docente, transaction);
-			return orientacao;
-		});
+		const orientacao = !dados.orientador
+			? await this.orientacoesRepository.criarOrientacao(dados)
+			: await this.sequelize.transaction(async (transaction) => {
+					const criada = await this.orientacoesRepository.criarOrientacao(dados, transaction);
+					await this.orientacoesRepository.registrarOrientadorNosConvites(dados.id_tcc, dados.codigo_docente, transaction);
+					return criada;
+				});
+		await this.avisos.orientacaoDefinida(dados.id_tcc, dados.codigo_docente, !!dados.orientador);
+		return orientacao;
 	}
 
 	/** Porta de `atualizaOrientacao`: o legado lia `req.params.id`, mas a rota é `PUT /`
@@ -50,6 +54,7 @@ export class OrientacoesService {
 	 * Aqui uso `formData.id` (mesma convenção de docentes/cursos/areas-tcc), corrigindo
 	 * o bug e mantendo o resto da lógica de negócio idêntica. */
 	async atualizarOrientacao(dados: AtualizarOrientacaoDto): Promise<void> {
+		let promovido: { id_tcc: number; codigo_docente: string } | null = null;
 		if (dados.orientador) {
 			const orientacaoAtual = await this.orientacoesRepository.obterOrientacaoPorId(dados.id);
 
@@ -66,6 +71,10 @@ export class OrientacoesService {
 				if (outroOrientadorExiste) {
 					throw new HttpException({ message: "Este TCC já possui um orientador principal" }, 400);
 				}
+				promovido = {
+					id_tcc: orientacaoAtual.id_tcc,
+					codigo_docente: dados.codigo_docente ?? orientacaoAtual.codigo_docente,
+				};
 			}
 		}
 
@@ -88,6 +97,8 @@ export class OrientacoesService {
 				}
 			}
 		});
+		// Coorientador que passou a orientador principal.
+		if (promovido) await this.avisos.orientacaoDefinida(promovido.id_tcc, promovido.codigo_docente, true);
 	}
 
 	async deletarOrientacao(id: number): Promise<boolean> {

@@ -3,6 +3,7 @@ import { InjectConnection } from "@nestjs/sequelize";
 import { Sequelize } from "sequelize";
 import { ConviteEntity } from "../database/entities";
 import { DocentesRepository } from "../docentes/docentes.repository";
+import { AvisosTccService } from "../notificacoes/avisos-tcc.service";
 import { OrientacoesRepository } from "../orientacoes/orientacoes.repository";
 import { TemasTccRepository } from "../temas-tcc/temas-tcc.repository";
 import { ConvitesRepository, FiltrosConvites, FiltrosTccConvite } from "./convites.repository";
@@ -16,6 +17,7 @@ export class ConvitesService {
 		private readonly temasTccRepository: TemasTccRepository,
 		private readonly orientacoesRepository: OrientacoesRepository,
 		@InjectConnection() private readonly sequelize: Sequelize,
+		private readonly avisos: AvisosTccService,
 	) {}
 
 	obterTodosConvites(filtros: FiltrosConvites): Promise<ConviteEntity[]> {
@@ -47,6 +49,10 @@ export class ConvitesService {
 		};
 
 		await this.convitesRepository.criarConvite(dadosConvite);
+		// Convite sem resposta (enviado pelo discente): avisa o docente.
+		if (!dadosConvite.data_feedback) {
+			await this.avisos.conviteCriado(formData.id_tcc, formData.codigo_docente, fase, dadosConvite.orientacao !== false);
+		}
 	}
 
 	/** Porta de `respondeConvite`: transação única cobrindo update do convite, criação de
@@ -127,14 +133,17 @@ export class ConvitesService {
 			await transaction.rollback();
 			throw error;
 		}
+		await this.avisos.conviteRespondido(id, codigoDocente, fase, aceito, mensagem);
 	}
 
 	obterConvite(id: number, codigoDocente: string, fase: number) {
 		return this.convitesRepository.obterConvitePorIdEDocente(id, codigoDocente, fase);
 	}
 
-	deletarConvite(id: number, codigoDocente: string, fase: number): Promise<boolean> {
-		return this.convitesRepository.deletarConvite(id, codigoDocente, fase);
+	async deletarConvite(id: number, codigoDocente: string, fase: number): Promise<boolean> {
+		const sucesso = await this.convitesRepository.deletarConvite(id, codigoDocente, fase);
+		if (sucesso) await this.avisos.conviteExcluido(id, codigoDocente, fase);
+		return sucesso;
 	}
 
 	async obterConvitesDocente(codigo: string, filtrosTcc: FiltrosTccConvite = {}): Promise<ConviteEntity[]> {
