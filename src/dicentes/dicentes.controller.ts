@@ -143,12 +143,9 @@ export class DicentesController {
 		@Param("id_usuario") idUsuario: string,
 		@UsuarioAtual() usuario: UsuarioEntity,
 	) {
-		const temPermissaoTotal = await this.permissoesService.usuarioTemPermissaoId(
-			usuario.id as string,
-			Permissoes.DICENTE.VISUALIZAR_TODOS,
-		);
-
-		if (!temPermissaoTotal && idUsuario !== (usuario.id as string)) {
+		// Outro discente: só coordenação e administrador. DICENTE.VISUALIZAR_TODOS não basta (o
+		// orientador também a tem); as telas do discente só pedem o próprio usuário.
+		if (idUsuario !== (usuario.id as string) && !(await this.permissoesService.ehCoordenacaoOuAdmin(usuario.id as string))) {
 			throw new HttpException({ message: "Permissão negada: recurso pertence a outro usuário" }, 403);
 		}
 
