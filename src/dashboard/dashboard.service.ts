@@ -2,6 +2,7 @@ import { Injectable, NotFoundException } from "@nestjs/common";
 import { Op } from "sequelize";
 import { AnoSemestreService } from "../ano-semestre/ano-semestre.service";
 import { rotuloEtapa, rotuloFase } from "../common/etapas-tcc";
+import { gerarIcs, type EventoCalendario } from "../common/ical";
 import { calcularPendenciasTcc, type ConvitePendencia, type DefesaPendencia } from "../common/pendencias-tcc";
 import { DicenteEntity, DocenteEntity, OrientacaoEntity, TrabalhoConclusaoEntity } from "../database/entities";
 import { DashboardRepository } from "./dashboard.repository";
@@ -740,6 +741,41 @@ export class DashboardService {
 			periodos: [...periodos.values()].sort((a, b) => b.ano - a.ano || b.semestre - a.semestre),
 			total: itens.length,
 			itens,
+		};
+	}
+
+	/** Defesas do curso em iCalendar (agenda pública): dos últimos 180 dias em diante. */
+	async agendaPublicaCursoIcs(idCurso: number): Promise<{ nome: string; ics: string }> {
+		const curso = await this.dashboardRepository.buscarCurso(idCurso);
+		if (!curso) throw new NotFoundException("Curso não encontrado");
+		const resultado = await this.buscarDefesasAgendadas({ incluir_historico: "true" }, { agendaGeral: true, cursos: [idCurso] });
+		const desde = new Date(Date.now() - 180 * 24 * 60 * 60 * 1000).toISOString().slice(0, 10);
+		const eventos = resultado.itens.filter((d) => d.data >= desde).map((d) => this.eventoDefesa(this.itemAgendaPublica(d), d.id_tcc));
+		return { nome: `defesas-${idCurso}`, ics: gerarIcs(`Defesas de TCC · ${curso.nome}`, eventos) };
+	}
+
+	/** Agenda de defesas (mesmos filtros e escopo de `defesas-agendadas`) em iCalendar. */
+	async defesasAgendadasIcs(filtros: FiltrosDashboardDto, opcoes: { agendaGeral?: boolean; cursos?: number[] } = {}) {
+		const resultado = await this.buscarDefesasAgendadas(filtros, opcoes);
+		const eventos = resultado.itens.map((d) => this.eventoDefesa(this.itemAgendaPublica(d), d.id_tcc));
+		return gerarIcs("Minhas defesas de TCC", eventos);
+	}
+
+	private eventoDefesa(d: ReturnType<DashboardService["itemAgendaPublica"]>, idTcc: number): EventoCalendario {
+		const descricao = [
+			d.titulo ? `Título: ${d.titulo}` : null,
+			d.orientador ? `Orientador: ${d.orientador}` : null,
+			d.avaliadores.length ? `Banca: ${d.avaliadores.join(", ")}` : null,
+		]
+			.filter(Boolean)
+			.join("\n");
+		return {
+			uid: `defesa-${idTcc}-${d.fase}@controle-tccs`,
+			data: d.data,
+			hora: d.hora,
+			titulo: `Defesa de ${d.fase_label} · ${d.estudante}`,
+			local: d.local,
+			descricao,
 		};
 	}
 

@@ -71,4 +71,9 @@ export class FiltrosDashboardDto {
 	@IsOptional()
 	@IsString()
 	codigo_participante?: string;
+
+	/** Formato da resposta: JSON (padrão), planilha CSV ou calendário iCalendar (defesas-agendadas). */
+	@IsOptional()
+	@IsIn(["json", "csv", "ics"])
+	formato?: "json" | "csv" | "ics";
 }

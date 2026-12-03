@@ -1,4 +1,5 @@
-import { Controller, Get, Query, UseGuards } from "@nestjs/common";
+import { Controller, Get, Query, Res, UseGuards } from "@nestjs/common";
+import type { Response } from "express";
 import { RequerGrupo } from "../common/decorators/grupos.decorator";
 import { UsuarioAtual } from "../common/decorators/usuario-atual.decorator";
 import { GruposGuard } from "../common/guards/grupos.guard";
@@ -40,12 +41,27 @@ export class DashboardController {
 
 	@Get("defesas-agendadas")
 	@EscopoCurso({ consultaPorCurso: true })
-	async listarDefesasAgendadas(@Query() query: FiltrosDashboardDto, @UsuarioAtual() usuario: UsuarioEntity) {
+	async listarDefesasAgendadas(
+		@Query() query: FiltrosDashboardDto,
+		@UsuarioAtual() usuario: UsuarioEntity,
+		@Res({ passthrough: true }) res: Response,
+	) {
+		let filtros: FiltrosDashboardDto;
+		let opcoes: { agendaGeral?: boolean; cursos?: number[] } = {};
 		if (query.agenda_geral === "true") {
-			const { filtros, cursos } = await this.escopo.aplicarAgendaGeral(usuario.id as string, query);
-			return this.dashboardService.buscarDefesasAgendadas(filtros, { agendaGeral: true, cursos });
+			const geral = await this.escopo.aplicarAgendaGeral(usuario.id as string, query);
+			filtros = geral.filtros;
+			opcoes = { agendaGeral: true, cursos: geral.cursos };
+		} else {
+			filtros = await this.escopo.aplicar(usuario.id as string, query);
 		}
-		return this.dashboardService.buscarDefesasAgendadas(await this.escopo.aplicar(usuario.id as string, query));
+		if (query.formato === "ics") {
+			// Baixada com o token (não é assinatura por URL): a mesma agenda da tela, em iCalendar.
+			res.setHeader("Content-Type", "text/calendar; charset=utf-8");
+			res.setHeader("Content-Disposition", 'attachment; filename="defesas.ics"');
+			return this.dashboardService.defesasAgendadasIcs(filtros, opcoes);
+		}
+		return this.dashboardService.buscarDefesasAgendadas(filtros, opcoes);
 	}
 
 	/**

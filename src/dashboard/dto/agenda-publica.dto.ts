@@ -13,4 +13,9 @@ export class AgendaPublicaDto {
 	@IsOptional()
 	@IsIn(["1", "2"])
 	fase?: string;
+
+	/** "ics": agenda do curso em iCalendar, para assinar ou importar num calendário. */
+	@IsOptional()
+	@IsIn(["json", "ics"])
+	formato?: "json" | "ics";
 }
