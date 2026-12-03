@@ -1,12 +1,15 @@
-import { Controller, Get, Param, ParseIntPipe, Query } from "@nestjs/common";
+import { Controller, Get, Param, ParseIntPipe, Query, UseGuards } from "@nestjs/common";
 import { DashboardService } from "./dashboard.service";
 import { AgendaPublicaDto } from "./dto/agenda-publica.dto";
+import { LimiteAgendaPublicaGuard } from "./limite-agenda-publica.guard";
 
 /**
  * Rotas sem login. A agenda de defesas de um curso tem os mesmos dados da agenda do discente
  * (discente, título, orientador, avaliadores, local e horário), para divulgação por link.
+ * Limitada por IP (LimiteAgendaPublicaGuard).
  */
 @Controller("publico")
+@UseGuards(LimiteAgendaPublicaGuard)
 export class AgendaPublicaController {
 	constructor(private readonly dashboardService: DashboardService) {}
 
