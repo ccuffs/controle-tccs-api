@@ -16,6 +16,7 @@ import {
 	TrabalhoConclusaoEntity,
 } from "../database/entities";
 import { PermissoesModule } from "../permissoes/permissoes.module";
+import { AgendaPublicaController } from "./agenda-publica.controller";
 import { DashboardController } from "./dashboard.controller";
 import { DashboardRepository } from "./dashboard.repository";
 import { DashboardService } from "./dashboard.service";
@@ -40,7 +41,7 @@ import { EscopoDocenteService } from "./escopo-docente.service";
 		PermissoesModule,
 		AnoSemestreModule,
 	],
-	controllers: [DashboardController],
+	controllers: [DashboardController, AgendaPublicaController],
 	providers: [DashboardRepository, DashboardService, EscopoDocenteService],
 })
 export class DashboardModule {}

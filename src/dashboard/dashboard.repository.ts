@@ -36,7 +36,14 @@ export class DashboardRepository {
 		private readonly bancaCursoModel: typeof BancaCursoEntity,
 		@InjectModel(DatasDefesaTccEntity)
 		private readonly datasDefesaModel: typeof DatasDefesaTccEntity,
+		@InjectModel(CursoEntity)
+		private readonly cursoModel: typeof CursoEntity,
 	) {}
+
+	/** Curso (id e nome) da agenda pública de defesas. */
+	buscarCurso(id: number): Promise<CursoEntity | null> {
+		return this.cursoModel.findByPk(id, { attributes: ["id", "nome"] });
+	}
 
 	contarTccsNaOferta(where: WhereOptions): Promise<number> {
 		return this.trabalhoConclusaoModel.count({ where });

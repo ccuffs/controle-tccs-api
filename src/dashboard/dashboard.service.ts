@@ -1,4 +1,4 @@
-import { Injectable } from "@nestjs/common";
+import { Injectable, NotFoundException } from "@nestjs/common";
 import { Op } from "sequelize";
 import { AnoSemestreService } from "../ano-semestre/ano-semestre.service";
 import { rotuloEtapa, rotuloFase } from "../common/etapas-tcc";
@@ -704,7 +704,48 @@ export class DashboardService {
 	 */
 	async buscarAgendaDefesasPublica(filtros: FiltrosDashboardDto, cursos: number[], matricula: string) {
 		const resultado = await this.buscarDefesasAgendadas(filtros, { agendaGeral: true, cursos });
-		const itens = resultado.itens.map((d) => ({
+		const itens = resultado.itens.map((d) => ({ ...this.itemAgendaPublica(d), propria: d.matricula === matricula }));
+		return { ano: resultado.ano, semestre: resultado.semestre, total: itens.length, itens };
+	}
+
+	/**
+	 * Agenda pública (sem login) de um curso: mesmos dados da agenda do discente, no período
+	 * pedido ou no atual. `periodos` lista os períodos com defesas do curso, mais o atual e o pedido.
+	 */
+	async buscarAgendaPublicaCurso(idCurso: number, filtros: { ano?: string; semestre?: string; fase?: string }) {
+		const curso = await this.dashboardRepository.buscarCurso(idCurso);
+		if (!curso) throw new NotFoundException("Curso não encontrado");
+
+		const { ano, semestre } = await this.resolverOfertaAlvo(filtros.ano, filtros.semestre);
+		// Todos os períodos e fases de uma vez (cada defesa já vem com o período atribuído pela
+		// data): a lista de períodos não depende da fase escolhida.
+		const resultado = await this.buscarDefesasAgendadas({ incluir_historico: "true" }, { agendaGeral: true, cursos: [idCurso] });
+
+		const periodos = new Map<string, { ano: number; semestre: number }>();
+		const atual = await this.anoSemestreService.calcularAnoSemestreAtual();
+		for (const p of [{ ano: atual.ano, semestre: atual.semestre }, { ano, semestre }, ...resultado.itens]) {
+			const chave = `${Number(p.ano)}-${Number(p.semestre)}`;
+			if (!periodos.has(chave)) periodos.set(chave, { ano: Number(p.ano), semestre: Number(p.semestre) });
+		}
+
+		const itens = resultado.itens
+			.filter(
+				(d) => Number(d.ano) === ano && Number(d.semestre) === semestre && (!filtros.fase || String(d.fase) === filtros.fase),
+			)
+			.map((d) => this.itemAgendaPublica(d));
+		return {
+			curso: { id: curso.id, nome: curso.nome },
+			ano,
+			semestre,
+			periodos: [...periodos.values()].sort((a, b) => b.ano - a.ano || b.semestre - a.semestre),
+			total: itens.length,
+			itens,
+		};
+	}
+
+	/** Só os dados públicos de uma defesa: sem matrícula, notas nem status dos convites. */
+	private itemAgendaPublica(d: Awaited<ReturnType<DashboardService["buscarDefesasAgendadas"]>>["itens"][number]) {
+		return {
 			chave: `${d.id_tcc}-${d.fase}-${d.data_hora}`,
 			data: d.data,
 			hora: d.hora,
@@ -716,9 +757,7 @@ export class DashboardService {
 			local: d.local,
 			orientador: d.orientador,
 			avaliadores: d.membros.filter((m) => m.papel === "banca" && m.confirmacao !== "recusado").map((m) => m.nome),
-			propria: d.matricula === matricula,
-		}));
-		return { ano: resultado.ano, semestre: resultado.semestre, total: itens.length, itens };
+		};
 	}
 
 	/**
