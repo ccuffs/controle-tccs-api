@@ -31,6 +31,11 @@ export class AuthRepository {
 		return this.usuarioModel.findByPk(userId);
 	}
 
+	/** Incrementa a versão dos tokens do usuário: os tokens emitidos antes deixam de valer. */
+	async incrementarVersaoToken(userId: string): Promise<void> {
+		await this.usuarioModel.increment("token_versao", { by: 1, where: { id: userId } });
+	}
+
 	/**
 	 * Vincula o registro do docente ao usuário autenticado caso `id_usuario`
 	 * ainda seja nulo. Executado de forma silenciosa no login (lazy binding):

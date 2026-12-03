@@ -80,9 +80,11 @@ export class AuthController {
 		}
 	}
 
+	/** Invalida todos os tokens do usuário: o atual e os de outros dispositivos. */
 	@UseGuards(JwtAuthGuard)
 	@Post("logout")
-	async logout() {
+	async logout(@UsuarioAtual() usuario: UsuarioEntity) {
+		await this.authService.revogarTokens(usuario.id as string);
 		return { message: "Logout realizado com sucesso" };
 	}
 
@@ -95,7 +97,7 @@ export class AuthController {
 		}
 
 		try {
-			const payload = this.authService.validarToken(token);
+			const payload = await this.authService.validarTokenAtivo(token);
 			return {
 				message: "Token válido",
 				payload: {

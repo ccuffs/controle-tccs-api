@@ -7,6 +7,7 @@ import { PermissoesService } from "../permissoes/permissoes.service";
 import { ProvisionamentoUsuarioService } from "../usuarios/provisionamento-usuario.service";
 import { AuthRepository } from "./auth.repository";
 import { LocalStrategy } from "./strategies/local.strategy";
+import { tokenDaVersaoAtual } from "./versao-token";
 
 interface JwtPayload {
 	userId: string;
@@ -14,7 +15,16 @@ interface JwtPayload {
 	nome: string | null;
 	iat: number;
 	exp: number;
+	/** Versão dos tokens do usuário na emissão (`usuario.token_versao`); ausente nos tokens antigos (= 0). */
+	tv?: number;
+	/** Início da sessão (login), mantido nas renovações; ausente nos tokens antigos (vale o `iat`). */
+	sessao?: number;
 }
+
+/** Validade de cada token. */
+const VALIDADE_TOKEN_SEGUNDOS = 60 * 60 * 24 * 7;
+/** Tempo máximo de uma sessão: depois disso o /auth/refresh recusa e é preciso entrar de novo. */
+const SESSAO_MAXIMA_SEGUNDOS = 60 * 60 * 24 * 30;
 
 interface DadosLoginLdap {
 	id: string;
@@ -43,13 +53,17 @@ export class AuthService implements OnModuleInit {
 		}
 	}
 
-	gerarToken(usuario: UsuarioEntity): string {
+	/** `sessao`: início da sessão, mantido nas renovações (no login, agora). */
+	gerarToken(usuario: UsuarioEntity, sessao?: number): string {
+		const agora = Math.floor(Date.now() / 1000);
 		const payload: JwtPayload = {
 			userId: usuario.id as string,
 			email: usuario.email as string | null,
 			nome: usuario.nome as string | null,
-			iat: Math.floor(Date.now() / 1000),
-			exp: Math.floor(Date.now() / 1000) + 60 * 60 * 24 * 7,
+			iat: agora,
+			exp: agora + VALIDADE_TOKEN_SEGUNDOS,
+			tv: Number(usuario.token_versao ?? 0),
+			sessao: sessao ?? agora,
 		};
 
 		// Sem `expiresIn`: o payload já carrega iat/exp calculados manualmente, igual ao legado.
@@ -172,15 +186,36 @@ export class AuthService implements OnModuleInit {
 		}
 	}
 
+	/** Assinatura, validade e versão (token não revogado por logout). */
+	async validarTokenAtivo(token: string): Promise<JwtPayload> {
+		const payload = this.validarToken(token);
+		const usuario = await this.authRepository.buscarUsuarioPorIdSimples(payload.userId);
+		if (!usuario || !tokenDaVersaoAtual(payload, usuario)) {
+			throw new Error("Token inválido");
+		}
+		return payload;
+	}
+
+	/** Novo token da mesma sessão; recusa token revogado e sessão com mais de 30 dias. */
 	async renovarToken(token: string): Promise<string> {
 		const payload = this.validarToken(token);
 		const usuario = await this.authRepository.buscarUsuarioPorIdSimples(payload.userId);
 
-		if (!usuario) {
-			throw new Error("Usuário não encontrado");
+		if (!usuario || !tokenDaVersaoAtual(payload, usuario)) {
+			throw new Error("Token inválido");
 		}
 
-		return this.gerarToken(usuario);
+		const sessao = payload.sessao ?? payload.iat;
+		if (Math.floor(Date.now() / 1000) - sessao > SESSAO_MAXIMA_SEGUNDOS) {
+			throw new Error("Token inválido");
+		}
+
+		return this.gerarToken(usuario, sessao);
+	}
+
+	/** Logout: invalida todos os tokens já emitidos para o usuário (em qualquer dispositivo). */
+	async revogarTokens(userId: string): Promise<void> {
+		await this.authRepository.incrementarVersaoToken(userId);
 	}
 
 	async buscarDadosUsuario(userId: string) {
