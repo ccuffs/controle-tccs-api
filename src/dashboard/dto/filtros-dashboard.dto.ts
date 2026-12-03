@@ -66,4 +66,9 @@ export class FiltrosDashboardDto {
 	@IsOptional()
 	@IsIn(["true", "false"])
 	agenda_geral?: string;
+
+	/** defesas-agendadas com agenda_geral: só as defesas de que este docente participa (orientador ou banca). */
+	@IsOptional()
+	@IsString()
+	codigo_participante?: string;
 }

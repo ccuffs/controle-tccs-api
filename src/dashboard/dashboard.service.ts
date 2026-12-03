@@ -440,7 +440,8 @@ export class DashboardService {
 	 *
 	 * `agendaGeral` (orientador vendo a agenda completa): não filtra pela participação do docente,
 	 * só a marca em `papel_docente`; `cursos` limita aos cursos dele. Nas defesas de que ele não
-	 * participa, as notas não são enviadas.
+	 * participa, as notas não são enviadas. `codigo_participante` restringe às defesas de outro
+	 * docente (grade de disponibilidade em consulta).
 	 */
 	async buscarDefesasAgendadas(filtros: FiltrosDashboardDto, opcoes: { agendaGeral?: boolean; cursos?: number[] } = {}) {
 		const { id_curso, fase, codigo_docente, status } = filtros;
@@ -664,6 +665,10 @@ export class DashboardService {
 		// Filtrar apenas defesas em que o docente participa (orientador ou membro de banca)
 		// Quando codigo_docente não é informado (admin/coordenador), retorna todas
 		if (codigo_docente && !agendaGeral) itens = itens.filter((item) => item.papel_docente !== undefined);
+		if (agendaGeral && filtros.codigo_participante) {
+			const participante = String(filtros.codigo_participante);
+			itens = itens.filter((item) => item.membros.some((m) => m.codigo === participante));
+		}
 		if (codigo_docente && agendaGeral) {
 			for (const item of itens) {
 				if (item.papel_docente !== undefined) continue;

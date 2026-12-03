@@ -9,12 +9,31 @@ import { CriarDisponibilidadeDto } from "./dto/criar-disponibilidade.dto";
 import { DisponibilidadeBancaService } from "./disponibilidade-banca.service";
 import { FiltrosDisponibilidade } from "./disponibilidade-banca.repository";
 import { EscopoCurso } from "../common/escopo-curso/escopo-curso";
+import { UsuarioAtual } from "../common/decorators/usuario-atual.decorator";
+import { UsuarioEntity } from "../database/entities";
+import { PermissoesService } from "../permissoes/permissoes.service";
 
 /** Porta de src/resources/disponibilidade-banca-resource.js + src/services/disponibilidade-banca-service.js. */
 @Controller("disponibilidade-banca")
 @UseGuards(JwtAuthGuard, PermissoesGuard)
 export class DisponibilidadeBancaController {
-	constructor(private readonly disponibilidadeBancaService: DisponibilidadeBancaService) {}
+	constructor(
+		private readonly disponibilidadeBancaService: DisponibilidadeBancaService,
+		private readonly permissoesService: PermissoesService,
+	) {}
+
+	/**
+	 * Fora da coordenação, cada docente só grava a própria disponibilidade: a dos demais
+	 * orientadores e bancas do curso pode ser consultada, mas não alterada.
+	 */
+	private async garantirProprioDocente(usuario: UsuarioEntity, codigos: unknown[]) {
+		const grupos = await this.permissoesService.buscarGruposDoUsuario(usuario.id as string);
+		if (grupos.some((g) => g.id === Permissoes.GRUPOS.ADMIN || g.id === Permissoes.GRUPOS.PROFESSOR_CCR)) return;
+		const meuCodigo = await this.permissoesService.codigoDocenteDoUsuario(usuario.id as string);
+		if (!meuCodigo || codigos.some((c) => String(c ?? "") !== meuCodigo)) {
+			throw new HttpException({ message: "Permissão negada: só é possível alterar a própria disponibilidade" }, 403);
+		}
+	}
 
 	@Get()
 	@EscopoCurso({ consultaPorCurso: true, proprioDocente: ["query.codigo_docente"] })
@@ -89,7 +108,8 @@ export class DisponibilidadeBancaController {
 	@UseGuards(GruposGuard)
 	@RequerGrupo(Permissoes.GRUPOS.BANCA, Permissoes.GRUPOS.ORIENTADOR, Permissoes.GRUPOS.PROFESSOR, Permissoes.GRUPOS.PROFESSOR_CCR, Permissoes.GRUPOS.ADMIN)
 	@RequerPermissao(Permissoes.DISPONIBILIDADE_BANCA.CRIAR, Permissoes.DISPONIBILIDADE_BANCA.EDITAR)
-	async criaDisponibilidade(@Body() dadosDisponibilidade: CriarDisponibilidadeDto) {
+	async criaDisponibilidade(@Body() dadosDisponibilidade: CriarDisponibilidadeDto, @UsuarioAtual() usuario: UsuarioEntity) {
+		await this.garantirProprioDocente(usuario, [dadosDisponibilidade.codigo_docente]);
 		try {
 			const disponibilidade = await this.disponibilidadeBancaService.criarDisponibilidade(dadosDisponibilidade);
 			return { disponibilidade };
@@ -106,7 +126,8 @@ export class DisponibilidadeBancaController {
 	@UseGuards(GruposGuard)
 	@RequerGrupo(Permissoes.GRUPOS.BANCA, Permissoes.GRUPOS.ORIENTADOR, Permissoes.GRUPOS.PROFESSOR, Permissoes.GRUPOS.PROFESSOR_CCR, Permissoes.GRUPOS.ADMIN)
 	@RequerPermissao(Permissoes.DISPONIBILIDADE_BANCA.CRIAR, Permissoes.DISPONIBILIDADE_BANCA.EDITAR)
-	async criaOuAtualizaDisponibilidade(@Body() dadosDisponibilidade: CriarDisponibilidadeDto) {
+	async criaOuAtualizaDisponibilidade(@Body() dadosDisponibilidade: CriarDisponibilidadeDto, @UsuarioAtual() usuario: UsuarioEntity) {
+		await this.garantirProprioDocente(usuario, [dadosDisponibilidade.codigo_docente]);
 		try {
 			const disponibilidade = await this.disponibilidadeBancaService.criaOuAtualizaDisponibilidade(dadosDisponibilidade);
 			return { disponibilidade };
@@ -123,7 +144,13 @@ export class DisponibilidadeBancaController {
 	@UseGuards(GruposGuard)
 	@RequerGrupo(Permissoes.GRUPOS.BANCA, Permissoes.GRUPOS.ORIENTADOR, Permissoes.GRUPOS.PROFESSOR, Permissoes.GRUPOS.PROFESSOR_CCR, Permissoes.GRUPOS.ADMIN)
 	@RequerPermissao(Permissoes.DISPONIBILIDADE_BANCA.CRIAR, Permissoes.DISPONIBILIDADE_BANCA.EDITAR)
-	async sincronizarDisponibilidades(@Body("disponibilidades") disponibilidades: unknown) {
+	async sincronizarDisponibilidades(@Body("disponibilidades") disponibilidades: unknown, @UsuarioAtual() usuario: UsuarioEntity) {
+		if (Array.isArray(disponibilidades)) {
+			await this.garantirProprioDocente(
+				usuario,
+				disponibilidades.map((d) => (d && typeof d === "object" ? (d as Record<string, unknown>).codigo_docente : undefined)),
+			);
+		}
 		try {
 			return await this.disponibilidadeBancaService.sincronizarDisponibilidades(
 				disponibilidades as Parameters<DisponibilidadeBancaService["sincronizarDisponibilidades"]>[0],
@@ -150,7 +177,9 @@ export class DisponibilidadeBancaController {
 		@Param("data_defesa") dataDefesa: string,
 		@Param("hora_defesa") horaDefesa: string,
 		@Body() body: Record<string, unknown>,
+		@UsuarioAtual() usuario: UsuarioEntity,
 	) {
+		await this.garantirProprioDocente(usuario, [codigoDocente]);
 		try {
 			const { disponivel: _disponivel, ...dadosDisponibilidade } = body;
 			const atualizada = await this.disponibilidadeBancaService.atualizarDisponibilidade(
@@ -190,7 +219,9 @@ export class DisponibilidadeBancaController {
 		@Param("codigo_docente") codigoDocente: string,
 		@Param("data_defesa") dataDefesa: string,
 		@Param("hora_defesa") horaDefesa: string,
+		@UsuarioAtual() usuario: UsuarioEntity,
 	) {
+		await this.garantirProprioDocente(usuario, [codigoDocente]);
 		const deleted = await this.disponibilidadeBancaService.deletarDisponibilidade(
 			ano,
 			semestre,
