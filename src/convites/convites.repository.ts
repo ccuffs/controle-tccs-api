@@ -1,6 +1,6 @@
 import { Injectable } from "@nestjs/common";
 import { InjectModel } from "@nestjs/sequelize";
-import { Transaction } from "sequelize";
+import { Op, Transaction } from "sequelize";
 import { aplicarDesde, periodoDesde } from "../common/periodo-desde";
 import { ConviteEntity, CursoEntity, DicenteEntity, DocenteEntity, TrabalhoConclusaoEntity } from "../database/entities";
 
@@ -17,6 +17,14 @@ export interface FiltrosConvites {
 	desde_semestre?: string;
 	/** Curso do TCC (a coordenação sempre consulta o próprio curso). */
 	id_curso?: string;
+	/** "true": só convites sem resposta. */
+	pendente?: string;
+	/** "true" = convites de orientação; "false" = de banca. */
+	orientacao?: string;
+	/** Fase do convite (1 ou 2). */
+	fase?: string;
+	/** Enviados há mais de N dias (mesma regra de `pendentes_antigos` do dashboard). */
+	dias_pendencia?: string;
 }
 
 export type FiltrosTccConvite = Pick<FiltrosConvites, "ano" | "semestre" | "matricula" | "desde_ano" | "desde_semestre" | "id_curso">;
@@ -63,6 +71,14 @@ export class ConvitesRepository {
 		if (id_tcc) whereClause.id_tcc = parseInt(id_tcc, 10);
 		if (codigo_docente) whereClause.codigo_docente = codigo_docente;
 		if (aceito !== undefined) whereClause.aceito = aceito === "true";
+		if (filtros.pendente === "true") whereClause.data_feedback = null;
+		if (filtros.orientacao === "true" || filtros.orientacao === "false") whereClause.orientacao = filtros.orientacao === "true";
+		const fase = Number(filtros.fase);
+		if (filtros.fase && (fase === 1 || fase === 2)) whereClause.fase = fase;
+		const dias = Number(filtros.dias_pendencia);
+		if (filtros.dias_pendencia && Number.isInteger(dias) && dias > 0) {
+			whereClause.data_envio = { [Op.lt]: new Date(Date.now() - dias * 24 * 60 * 60 * 1000) };
+		}
 
 		return this.conviteModel.findAll({
 			where: whereClause,

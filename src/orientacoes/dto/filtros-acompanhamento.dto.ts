@@ -38,6 +38,16 @@ export class FiltrosAcompanhamentoDto {
 	@IsString()
 	codigo_docente?: string;
 
+	/** "true": só TCCs com orientador principal (lista de agendamento de defesa). */
+	@IsOptional()
+	@IsIn(["true"])
+	com_orientador?: string;
+
+	/** "true": só TCCs sem defesa com data na fase atual do TCC (lista de agendamento de defesa). */
+	@IsOptional()
+	@IsIn(["true"])
+	sem_defesa?: string;
+
 	@IsOptional()
 	@IsNumberString()
 	pagina?: string;

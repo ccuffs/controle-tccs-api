@@ -2,7 +2,8 @@ import { HttpException, Injectable } from "@nestjs/common";
 import { InjectModel } from "@nestjs/sequelize";
 import * as fs from "fs/promises";
 import * as path from "path";
-import { DefesaEntity, OrientacaoEntity } from "../database/entities";
+import { DatasDefesaRepository } from "../datas-defesa/datas-defesa.repository";
+import { DefesaEntity, OrientacaoEntity, TrabalhoConclusaoEntity } from "../database/entities";
 import { DocentesRepository } from "../docentes/docentes.repository";
 import { escaparHtml } from "../common/escapar-html";
 import { AdicionarMembroExternoDto } from "./dto/membro-externo.dto";
@@ -101,7 +102,35 @@ export class DefesasService {
 		private readonly docentesRepository: DocentesRepository,
 		@InjectModel(OrientacaoEntity)
 		private readonly orientacaoModel: typeof OrientacaoEntity,
+		@InjectModel(TrabalhoConclusaoEntity)
+		private readonly tccModel: typeof TrabalhoConclusaoEntity,
+		private readonly datasDefesaRepository: DatasDefesaRepository,
 	) {}
+
+	/**
+	 * Aviso (sem bloqueio) quando a data da defesa fica fora do período de defesas cadastrado para a
+	 * oferta (curso, período e fase da defesa), ou quando não há período cadastrado. `dataYmd` é
+	 * AAAA-MM-DD (o horário local é gravado como UTC; a comparação é de texto, sem fuso).
+	 */
+	async verificarJanela(idTcc: number, fase: number, dataYmd: string): Promise<string | undefined> {
+		const tcc = await this.tccModel.findByPk(idTcc, { attributes: ["ano", "semestre", "id_curso"] });
+		if (!tcc) return undefined;
+		const janela = await this.datasDefesaRepository.obterDatasDefesaPorOferta(
+			String(tcc.ano),
+			String(tcc.semestre),
+			String(tcc.id_curso),
+			String(fase),
+		);
+		const ymd = (d: unknown) => (d ? new Date(d as string).toISOString().slice(0, 10) : null);
+		const inicio = ymd(janela?.inicio);
+		const fim = ymd(janela?.fim);
+		if (!inicio || !fim) return "O período de defesas desta oferta ainda não foi cadastrado.";
+		if (dataYmd < inicio || dataYmd > fim) {
+			const br = (d: string) => d.split("-").reverse().join("/");
+			return `A data escolhida está fora do período de defesas (${br(inicio)} a ${br(fim)}).`;
+		}
+		return undefined;
+	}
 
 	obterTodasDefesas(filtros: FiltrosDefesas): Promise<DefesaEntity[]> {
 		return this.defesasRepository.obterTodasDefesas(filtros);
@@ -294,8 +323,9 @@ export class DefesasService {
 	}
 
 	/** Porta de `gerarAtaDefesa`: monta o HTML da ata substituindo placeholders no
-	 * template `src/reports/ataBancaTCC.html` (o PDF é gerado no navegador, não aqui). */
-	async gerarAtaDefesa(idTcc: number, fase: number, local: string): Promise<string> {
+	 * template `src/reports/ataBancaTCC.html` (o PDF é gerado no navegador, não aqui).
+	 * O local vem da defesa gravada; `localSobrescrito` (query `?local=`) tem prioridade. */
+	async gerarAtaDefesa(idTcc: number, fase: number, localSobrescrito?: string): Promise<string> {
 		const dados = await this.defesasRepository.buscarDadosAta(idTcc, fase);
 
 		if (!dados) {
@@ -317,6 +347,11 @@ export class DefesasService {
 		const defesaOrientador = defesas.find((d) => d.orientador);
 		const orientadorNome = defesaOrientador?.membroBanca?.nome || "___________________________";
 		const siapeOrientador = defesaOrientador?.membroBanca?.siape;
+		const local =
+			localSobrescrito?.trim() ||
+			defesaOrientador?.local?.trim() ||
+			defesas.find((d) => d.local?.trim())?.local?.trim() ||
+			"";
 
 		const membrosNaoOrientadores = defesas.filter((d) => !d.orientador);
 		let bancaHtml = "";

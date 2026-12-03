@@ -51,7 +51,8 @@ export class ConvitesService {
 
 	/** Porta de `respondeConvite`: transação única cobrindo update do convite, criação de
 	 * orientação (se aceito e for convite de orientação) e decremento de vagas na oferta. */
-	async responderConvite(id: number, codigoDocente: string, fase: number, aceito: boolean): Promise<void> {
+	/** `mensagem` (opcional) é o motivo escrito por quem respondeu; sem ela, fica o texto padrão. */
+	async responderConvite(id: number, codigoDocente: string, fase: number, aceito: boolean, mensagem?: string): Promise<void> {
 		// Convite de orientação aceito depois que o TCC já tem outro orientador principal: recusa o aceite
 		// (antes virava coorientação sem ninguém perceber). Coorientação é registrada pela coordenação.
 		if (aceito) {
@@ -70,7 +71,7 @@ export class ConvitesService {
 			const updateData = {
 				aceito,
 				data_feedback: new Date(),
-				mensagem_feedback: aceito ? "Convite aceito" : "Convite rejeitado",
+				mensagem_feedback: mensagem || (aceito ? "Convite aceito" : "Convite rejeitado"),
 			};
 
 			const sucesso = await this.convitesRepository.atualizarConvite(id, codigoDocente, fase, updateData, transaction);
@@ -126,6 +127,10 @@ export class ConvitesService {
 			await transaction.rollback();
 			throw error;
 		}
+	}
+
+	obterConvite(id: number, codigoDocente: string, fase: number) {
+		return this.convitesRepository.obterConvitePorIdEDocente(id, codigoDocente, fase);
 	}
 
 	deletarConvite(id: number, codigoDocente: string, fase: number): Promise<boolean> {

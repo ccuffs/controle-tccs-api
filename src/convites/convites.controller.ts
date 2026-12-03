@@ -26,6 +26,11 @@ import { FiltrosConvites } from "./convites.repository";
 import { CriarConviteDto } from "./dto/criar-convite.dto";
 import { EscopoCurso } from "../common/escopo-curso/escopo-curso";
 
+/** Tamanho da coluna `convite.mensagem_feedback`. */
+const MAX_MENSAGEM_FEEDBACK = 255;
+/** Texto gravado quando a coordenação remove uma orientação (o front mostra uma frase própria). */
+const ORIENTACAO_REMOVIDA = "Orientação removida pelo professor do CCR";
+
 /** Porta de src/resources/convite-resource.js + src/services/convite-service.js. */
 @Controller("convites")
 @UseGuards(JwtAuthGuard, PermissoesGuard)
@@ -134,8 +139,18 @@ export class ConvitesController {
 		@Param("codigo_docente") codigoDocente: string,
 		@Param("fase") fase: string,
 		@Body("aceito") aceito: boolean,
+		@Body("mensagem_feedback") mensagemFeedback: unknown,
 		@UsuarioAtual() usuario: UsuarioEntity,
 	) {
+		const mensagem = typeof mensagemFeedback === "string" ? mensagemFeedback.trim() : "";
+		// Coluna STRING(255); o texto da remoção de orientação é reservado (o front o trata à parte).
+		if (
+			(mensagemFeedback !== undefined && mensagemFeedback !== null && typeof mensagemFeedback !== "string") ||
+			mensagem.length > MAX_MENSAGEM_FEEDBACK ||
+			mensagem === ORIENTACAO_REMOVIDA
+		) {
+			throw new HttpException({ message: "Dados inválidos: mensagem_feedback." }, 400);
+		}
 		// Fora da coordenação, cada docente só responde os convites endereçados a ele.
 		if (!(await this.permissoesService.ehCoordenacaoOuAdmin(usuario.id as string))) {
 			const meuCodigo = await this.permissoesService.codigoDocenteDoUsuario(usuario.id as string);
@@ -143,7 +158,7 @@ export class ConvitesController {
 				throw new HttpException({ message: "Permissão negada: o convite é de outro docente" }, 403);
 			}
 		}
-		await this.convitesService.responderConvite(Number(id), codigoDocente, Number(fase), aceito);
+		await this.convitesService.responderConvite(Number(id), codigoDocente, Number(fase), aceito, mensagem || undefined);
 		return { message: `Convite ${aceito ? "aceito" : "rejeitado"} com sucesso` };
 	}
 
@@ -171,6 +186,14 @@ export class ConvitesController {
 			const pertence = await this.permissoesService.verificarPropriedadeTcc(Number(id), matricula);
 			if (!pertence) {
 				throw new HttpException({ message: "Permissão negada: recurso pertence a outro usuário" }, 403);
+			}
+			// O discente só cancela convite ainda sem resposta; aceitos e recusados ficam no histórico.
+			const convite = await this.convitesService.obterConvite(Number(id), codigoDocente, Number(fase));
+			if (!convite) {
+				throw new HttpException({ message: "Convite não encontrado" }, 404);
+			}
+			if (convite.data_feedback !== null) {
+				throw new HttpException({ message: "Só é possível cancelar convites ainda não respondidos" }, 409);
 			}
 		}
 

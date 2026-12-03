@@ -1,4 +1,5 @@
 import { HttpException, Injectable } from "@nestjs/common";
+import { literal, Op } from "sequelize";
 import { calcularProgresso, rotuloEtapa, rotuloFase } from "../common/etapas-tcc";
 import { calcularPendenciasTcc } from "../common/pendencias-tcc";
 import { Permissoes } from "../permissoes/permissoes.enum";
@@ -84,6 +85,20 @@ export class AcompanhamentoService {
 		if (filtros.semestre) where.semestre = parseInt(filtros.semestre, 10);
 		aplicarDesde(where, periodoDesde(filtros.desde_ano, filtros.desde_semestre));
 		if (filtros.fase) where.fase = parseInt(filtros.fase, 10);
+		const extras: unknown[] = [];
+		if (filtros.com_orientador === "true") {
+			extras.push(
+				literal('EXISTS (SELECT 1 FROM "public"."orientacao" o WHERE o.id_tcc = "TrabalhoConclusao"."id" AND o.orientador = true)'),
+			);
+		}
+		if (filtros.sem_defesa === "true") {
+			extras.push(
+				literal(
+					'NOT EXISTS (SELECT 1 FROM "public"."defesa" d WHERE d.id_tcc = "TrabalhoConclusao"."id" AND d.fase = "TrabalhoConclusao"."fase" AND d.data_defesa IS NOT NULL)',
+				),
+			);
+		}
+		if (extras.length) where[Op.and] = [...((where[Op.and] as unknown[] | undefined) ?? []), ...extras];
 
 		if (codigoDocente) {
 			where.id = await this.acompanhamentoRepository.buscarIdsTccsDoDocente(codigoDocente);

@@ -138,10 +138,12 @@ export class DefesasController {
 			await this.exigirBancaDoDiscente(dados);
 		}
 		const resultado = await this.defesasService.agendarDefesa(dados);
+		const aviso = await this.defesasService.verificarJanela(Number(dados.id_tcc), Number(dados.fase), String(dados.data).slice(0, 10));
 		return {
 			message: "Defesa agendada com sucesso",
 			horarioAnteriorRemovido: resultado.horarioAnteriorRemovido,
 			horarioPosteriorRemovido: resultado.horarioPosteriorRemovido,
+			...(aviso ? { aviso } : {}),
 		};
 	}
 
@@ -170,13 +172,27 @@ export class DefesasController {
 				throw new HttpException({ message: "Permissão negada: só o orientador do TCC ou a coordenação podem alterar a banca" }, 403);
 			}
 		}
+		// Aviso de data fora do período de defesas só quando a data muda (não ao cancelar nem ao
+		// mexer só na banca de uma defesa já marcada).
+		const novaData = dados.data_hora_defesa ? String(dados.data_hora_defesa).slice(0, 10) : null;
+		const dataAnterior = novaData
+			? (await this.defesasService.obterDefesasPorTcc(Number(dados.id_tcc)))
+					.find((d) => Number(d.fase) === Number(dados.fase) && d.data_defesa)
+					?.data_defesa?.toISOString()
+					.slice(0, 10)
+			: undefined;
 		const resultado = await this.defesasService.gerenciarBancaDefesa(dados);
+		const aviso =
+			novaData && novaData !== dataAnterior
+				? await this.defesasService.verificarJanela(Number(dados.id_tcc), Number(dados.fase), novaData)
+				: undefined;
 		return {
 			message: "Banca de defesa gerenciada com sucesso",
 			membros_adicionados: resultado.membros_adicionados,
 			membros_removidos: resultado.membros_removidos,
 			orientador_incluido: resultado.orientador_incluido,
 			data_defesa_atualizada: resultado.data_defesa_atualizada,
+			...(aviso ? { aviso } : {}),
 		};
 	}
 
@@ -271,7 +287,7 @@ export class DefesasController {
 			await this.exigirPropriedadeTcc(Number(idTcc), usuario.id as string);
 		}
 
-		const html = await this.defesasService.gerarAtaDefesa(Number(idTcc), Number(fase), local || "");
+		const html = await this.defesasService.gerarAtaDefesa(Number(idTcc), Number(fase), local);
 		res.send(html);
 	}
 
