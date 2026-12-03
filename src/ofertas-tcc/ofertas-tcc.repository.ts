@@ -1,6 +1,6 @@
 import { Injectable } from "@nestjs/common";
 import { InjectModel } from "@nestjs/sequelize";
-import { Op, WhereOptions } from "sequelize";
+import { Op, QueryTypes, WhereOptions } from "sequelize";
 import { condicaoAte, type PeriodoDesde } from "../common/periodo-desde";
 import { CursoEntity, OfertaTccEntity, TrabalhoConclusaoEntity } from "../database/entities";
 
@@ -54,8 +54,26 @@ export class OfertasTccRepository {
 		return this.trabalhoConclusaoModel.count({ where: where as unknown as WhereOptions });
 	}
 
+	/** Docentes ofertados e disponibilidades de banca na oferta (impedem fechar a oferta). */
+	async contarOutrosVinculos(chave: OfertaTccChave): Promise<{ docentes: number; disponibilidades: number }> {
+		const [linha] = await this.ofertaTccModel.sequelize!.query<{ docentes: string; disponibilidades: string }>(
+			`SELECT
+				(SELECT COUNT(*) FROM public.docente_oferta WHERE ano = :ano AND semestre = :semestre AND id_curso = :id_curso AND fase = :fase) AS docentes,
+				(SELECT COUNT(*) FROM public.docente_disponibilidade_banca WHERE ano = :ano AND semestre = :semestre AND id_curso = :id_curso AND fase = :fase) AS disponibilidades`,
+			{ replacements: { ...chave }, type: QueryTypes.SELECT },
+		);
+		return { docentes: Number(linha?.docentes ?? 0), disponibilidades: Number(linha?.disponibilidades ?? 0) };
+	}
+
+	/** Remove a oferta e a janela de defesas dela (os prazos saem em cascata), numa transação. */
 	async deletarOfertaTcc(where: OfertaTccChave): Promise<number> {
-		return this.ofertaTccModel.destroy({ where: where as unknown as WhereOptions });
+		return this.ofertaTccModel.sequelize!.transaction(async (transaction) => {
+			await this.ofertaTccModel.sequelize!.query(
+				`DELETE FROM public.datas_defesa_tccs WHERE ano = :ano AND semestre = :semestre AND id_curso = :id_curso AND fase = :fase`,
+				{ replacements: { ...where }, transaction },
+			);
+			return this.ofertaTccModel.destroy({ where: where as unknown as WhereOptions, transaction });
+		});
 	}
 
 	async buscarOfertasAtivas(anoMinimo: number): Promise<OfertaTccEntity[]> {

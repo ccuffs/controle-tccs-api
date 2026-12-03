@@ -1,4 +1,4 @@
-import { Injectable } from "@nestjs/common";
+import { HttpException, Injectable } from "@nestjs/common";
 import { AnoSemestreEntity } from "../database/entities";
 import { AnoSemestreRepository } from "./ano-semestre.repository";
 
@@ -14,6 +14,43 @@ export class AnoSemestreService {
 
 	listarTodosAnoSemestres(): Promise<AnoSemestreEntity[]> {
 		return this.anoSemestreRepository.obterTodosAnoSemestres();
+	}
+
+	periodoExiste(ano: number, semestre: number): Promise<boolean> {
+		return this.anoSemestreRepository.buscarPorChave(ano, semestre).then((p) => p !== null);
+	}
+
+	/** Cria o período letivo: não pode existir, o início vem antes do fim e não cruza outro período. */
+	async criarPeriodo(dados: { ano: number; semestre: number; inicio: string; fim: string }): Promise<void> {
+		if (await this.anoSemestreRepository.buscarPorChave(dados.ano, dados.semestre)) {
+			throw new HttpException({ message: `O período ${dados.ano}/${dados.semestre} já existe.` }, 409);
+		}
+		await this.validarDatas(dados.ano, dados.semestre, dados.inicio, dados.fim);
+		await this.anoSemestreRepository.criar(dados);
+	}
+
+	/** Altera só as datas; ano e semestre nunca mudam. */
+	async atualizarDatas(ano: number, semestre: number, inicio: string, fim: string): Promise<void> {
+		if (!(await this.anoSemestreRepository.buscarPorChave(ano, semestre))) {
+			throw new HttpException({ message: "Período letivo não encontrado" }, 404);
+		}
+		await this.validarDatas(ano, semestre, inicio, fim);
+		await this.anoSemestreRepository.atualizarDatas(ano, semestre, inicio, fim);
+	}
+
+	private async validarDatas(ano: number, semestre: number, inicio: string, fim: string): Promise<void> {
+		const valida = (d: string) => !Number.isNaN(Date.parse(`${d}T00:00:00Z`)) && new Date(`${d}T00:00:00Z`).toISOString().startsWith(d);
+		if (!valida(inicio) || !valida(fim)) {
+			throw new HttpException({ message: "Dados inválidos: datas do período." }, 400);
+		}
+		if (inicio >= fim) {
+			throw new HttpException({ message: "O início do período precisa ser anterior ao fim." }, 400);
+		}
+		const sobrepostos = await this.anoSemestreRepository.buscarSobrepostos(ano, semestre, inicio, fim);
+		if (sobrepostos.length > 0) {
+			const lista = sobrepostos.map((p) => `${p.ano}/${p.semestre}`).join(", ");
+			throw new HttpException({ message: `As datas cruzam o período ${lista}.` }, 400);
+		}
 	}
 
 	/**

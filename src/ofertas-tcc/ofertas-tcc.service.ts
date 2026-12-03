@@ -1,8 +1,12 @@
 import { HttpException, Injectable } from "@nestjs/common";
 import { AnoSemestreService } from "../ano-semestre/ano-semestre.service";
-import { OfertaTccEntity } from "../database/entities";
+import { ForeignKeyConstraintError } from "sequelize";
+import { marcosDaFase } from "../common/prazos-tcc";
+import { OfertaTccEntity, PrazoEtapaTccEntity } from "../database/entities";
 import { CriarOfertaTccDto } from "./dto/criar-oferta-tcc.dto";
+import { PrazoMarcoDto } from "./dto/salvar-prazos.dto";
 import { OfertaTccChave, OfertasTccRepository } from "./ofertas-tcc.repository";
+import { FiltrosPrazos, PrazosEtapaRepository } from "./prazos-etapa.repository";
 
 export interface FiltrosOfertaTcc {
 	ano?: string;
@@ -16,6 +20,7 @@ export class OfertasTccService {
 	constructor(
 		private readonly ofertasTccRepository: OfertasTccRepository,
 		private readonly anoSemestreService: AnoSemestreService,
+		private readonly prazosEtapaRepository: PrazosEtapaRepository,
 	) {}
 
 	obterTodasOfertasTcc(filtros: FiltrosOfertaTcc): Promise<OfertaTccEntity[]> {
@@ -47,8 +52,21 @@ export class OfertasTccService {
 		if (ofertaExistente) {
 			throw new HttpException({ message: "Já existe uma oferta TCC para este período, curso e fase" }, 400);
 		}
+		if (dados.fase !== 1 && dados.fase !== 2) {
+			throw new HttpException({ message: "Dados inválidos: fase." }, 400);
+		}
+		if (!(await this.anoSemestreService.periodoExiste(dados.ano, dados.semestre))) {
+			throw new HttpException({ message: `O período ${dados.ano}/${dados.semestre} não está cadastrado.` }, 400);
+		}
 
-		await this.ofertasTccRepository.criarOfertaTcc(dados);
+		try {
+			await this.ofertasTccRepository.criarOfertaTcc(chave);
+		} catch (erro) {
+			if (erro instanceof ForeignKeyConstraintError) {
+				throw new HttpException({ message: "Curso não encontrado" }, 400);
+			}
+			throw erro;
+		}
 	}
 
 	async atualizarOfertaTcc(chave: OfertaTccChave, dados: Partial<OfertaTccEntity>): Promise<boolean> {
@@ -64,6 +82,18 @@ export class OfertasTccService {
 				{
 					message: `Não é possível deletar esta oferta pois existem ${trabalhosVinculados} trabalho(s) de conclusão vinculado(s)`,
 				},
+				400,
+			);
+		}
+
+		const { docentes, disponibilidades } = await this.ofertasTccRepository.contarOutrosVinculos(chave);
+		if (docentes > 0 || disponibilidades > 0) {
+			const partes = [
+				docentes > 0 ? `${docentes} docente(s) ofertado(s)` : "",
+				disponibilidades > 0 ? `${disponibilidades} disponibilidade(s) de banca` : "",
+			].filter(Boolean);
+			throw new HttpException(
+				{ message: `Não é possível deletar esta oferta pois existem ${partes.join(" e ")} vinculado(s)` },
 				400,
 			);
 		}
@@ -91,5 +121,37 @@ export class OfertasTccService {
 			(await this.ofertasTccRepository.buscarUltimaOfertaTcc({ idCurso: curso, ate: atual })) ??
 			(await this.ofertasTccRepository.buscarUltimaOfertaTcc({ idCurso: curso }))
 		);
+	}
+
+	obterPrazos(filtros: FiltrosPrazos): Promise<PrazoEtapaTccEntity[]> {
+		return this.prazosEtapaRepository.buscar(filtros);
+	}
+
+	/**
+	 * Substitui os prazos da oferta. Cada marco precisa ser da fase e aparecer uma vez só; data
+	 * `null` remove o prazo. Os prazos só sinalizam atraso: datas fora do período são aceitas.
+	 */
+	async salvarPrazos(chave: OfertaTccChave, prazos: PrazoMarcoDto[]): Promise<PrazoEtapaTccEntity[]> {
+		if (!(await this.ofertasTccRepository.verificarOfertaExistente(chave))) {
+			throw new HttpException({ message: "Oferta TCC não encontrada" }, 404);
+		}
+		const validos = new Set(marcosDaFase(chave.fase).map((m) => m.marco));
+		const vistos = new Set<string>();
+		const gravar: { marco: string; data_limite: string }[] = [];
+		for (const p of prazos) {
+			if (!validos.has(p.marco as never) || vistos.has(p.marco)) {
+				throw new HttpException({ message: `Dados inválidos: marco ${p.marco}.` }, 400);
+			}
+			vistos.add(p.marco);
+			if (p.data_limite) {
+				const d = new Date(`${p.data_limite}T00:00:00Z`);
+				if (Number.isNaN(d.getTime()) || !d.toISOString().startsWith(p.data_limite)) {
+					throw new HttpException({ message: `Dados inválidos: data_limite de ${p.marco}.` }, 400);
+				}
+				gravar.push({ marco: p.marco, data_limite: p.data_limite });
+			}
+		}
+		await this.prazosEtapaRepository.substituir(chave, gravar);
+		return this.prazosEtapaRepository.buscar(chave);
 	}
 }
