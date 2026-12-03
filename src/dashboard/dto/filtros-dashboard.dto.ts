@@ -58,4 +58,12 @@ export class FiltrosDashboardDto {
 	@IsOptional()
 	@IsIn(["true", "false"])
 	incluir_historico?: string;
+
+	/**
+	 * defesas-agendadas: "true" traz a agenda completa dos cursos do docente, e não só as defesas
+	 * de que ele participa (perfil Orientador; somente leitura). Na coordenação não muda nada.
+	 */
+	@IsOptional()
+	@IsIn(["true", "false"])
+	agenda_geral?: string;
 }

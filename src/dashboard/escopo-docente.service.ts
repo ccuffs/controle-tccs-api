@@ -31,4 +31,31 @@ export class EscopoDocenteService {
 		}
 		return { ...filtros, codigo_docente: docente.codigo };
 	}
+
+	/**
+	 * Agenda completa de defesas (somente leitura): a coordenação vê o que já via; o orientador
+	 * (ORIENTADOR ou PROFESSOR) vê as defesas dos cursos em que orienta ou compõe banca, com
+	 * `codigo_docente` só para marcar a própria participação. Quem só participa de bancas não tem acesso.
+	 */
+	async aplicarAgendaGeral(
+		idUsuario: string,
+		filtros: FiltrosDashboardDto,
+	): Promise<{ filtros: FiltrosDashboardDto; cursos?: number[] }> {
+		const grupos = await this.permissoesService.buscarGruposDoUsuario(idUsuario);
+		const tem = (...ids: number[]) => grupos.some((g) => ids.includes(g.id));
+		if (tem(Permissoes.GRUPOS.ADMIN, Permissoes.GRUPOS.PROFESSOR_CCR)) return { filtros };
+		if (!tem(Permissoes.GRUPOS.ORIENTADOR, Permissoes.GRUPOS.PROFESSOR)) {
+			throw new HttpException({ message: "Permissão negada: agenda disponível para orientadores" }, 403);
+		}
+
+		const docente = await this.docenteModel.findOne({ attributes: ["codigo"], where: { id_usuario: idUsuario } });
+		if (!docente) {
+			throw new HttpException({ message: "Usuário não está vinculado a um docente" }, 403);
+		}
+		const cursos = await this.permissoesService.cursosDoDocente(docente.codigo);
+		if (filtros.id_curso && !cursos.includes(Number(filtros.id_curso))) {
+			throw new HttpException({ message: "Permissão negada: recurso de outro curso" }, 403);
+		}
+		return { filtros: { ...filtros, codigo_docente: docente.codigo }, cursos };
+	}
 }

@@ -41,6 +41,10 @@ export class DashboardController {
 	@Get("defesas-agendadas")
 	@EscopoCurso({ consultaPorCurso: true })
 	async listarDefesasAgendadas(@Query() query: FiltrosDashboardDto, @UsuarioAtual() usuario: UsuarioEntity) {
+		if (query.agenda_geral === "true") {
+			const { filtros, cursos } = await this.escopo.aplicarAgendaGeral(usuario.id as string, query);
+			return this.dashboardService.buscarDefesasAgendadas(filtros, { agendaGeral: true, cursos });
+		}
 		return this.dashboardService.buscarDefesasAgendadas(await this.escopo.aplicar(usuario.id as string, query));
 	}
 

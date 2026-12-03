@@ -437,13 +437,19 @@ export class DashboardService {
 	 * - concluida: todos os membros já registraram avaliação;
 	 * - aguardando_confirmacao: algum membro de banca com convite pendente ou recusado;
 	 * - agendada: demais casos.
+	 *
+	 * `agendaGeral` (orientador vendo a agenda completa): não filtra pela participação do docente,
+	 * só a marca em `papel_docente`; `cursos` limita aos cursos dele. Nas defesas de que ele não
+	 * participa, as notas não são enviadas.
 	 */
-	async buscarDefesasAgendadas(filtros: FiltrosDashboardDto) {
+	async buscarDefesasAgendadas(filtros: FiltrosDashboardDto, opcoes: { agendaGeral?: boolean; cursos?: number[] } = {}) {
 		const { id_curso, fase, codigo_docente, status } = filtros;
 		const incluirHistorico = filtros.incluir_historico === "true";
+		const agendaGeral = Boolean(opcoes.agendaGeral);
 
-		const tccWhere: Record<string, number> = {};
+		const tccWhere: Record<string, unknown> = {};
 		if (id_curso) tccWhere.id_curso = parseInt(id_curso, 10);
+		else if (opcoes.cursos) tccWhere.id_curso = { [Op.in]: opcoes.cursos };
 
 		const condicoesData: Record<string, unknown>[] = [];
 		let anoAlvo: number | undefined;
@@ -657,7 +663,14 @@ export class DashboardService {
 
 		// Filtrar apenas defesas em que o docente participa (orientador ou membro de banca)
 		// Quando codigo_docente não é informado (admin/coordenador), retorna todas
-		if (codigo_docente) itens = itens.filter((item) => item.papel_docente !== undefined);
+		if (codigo_docente && !agendaGeral) itens = itens.filter((item) => item.papel_docente !== undefined);
+		if (codigo_docente && agendaGeral) {
+			for (const item of itens) {
+				if (item.papel_docente !== undefined) continue;
+				item.nota_media = null;
+				for (const membro of item.membros) membro.avaliacao = null;
+			}
+		}
 		if (status) itens = itens.filter((item) => item.status === status);
 
 		itens = itens.sort((a, b) => {
@@ -674,6 +687,7 @@ export class DashboardService {
 			codigo_docente: codigo_docente ? String(codigo_docente) : undefined,
 			dias,
 			incluir_historico: incluirHistorico,
+			agenda_geral: agendaGeral || undefined,
 			total: itens.length,
 			itens,
 		};
