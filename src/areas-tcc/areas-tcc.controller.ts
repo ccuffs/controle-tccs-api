@@ -3,6 +3,9 @@ import { RequerPermissao } from "../common/decorators/permissoes.decorator";
 import { JwtAuthGuard } from "../common/guards/jwt-auth.guard";
 import { PermissoesGuard } from "../common/guards/permissoes.guard";
 import { Permissoes } from "../permissoes/permissoes.enum";
+import { UsuarioAtual } from "../common/decorators/usuario-atual.decorator";
+import { UsuarioEntity } from "../database/entities";
+import { PermissoesService } from "../permissoes/permissoes.service";
 import { AreasTccService } from "./areas-tcc.service";
 import { AtualizarAreaTccDto } from "./dto/atualizar-area-tcc.dto";
 import { CriarAreaTccDto } from "./dto/criar-area-tcc.dto";
@@ -11,7 +14,34 @@ import { CriarAreaTccDto } from "./dto/criar-area-tcc.dto";
 @Controller("areas-tcc")
 @UseGuards(JwtAuthGuard, PermissoesGuard)
 export class AreasTccController {
-	constructor(private readonly areasTccService: AreasTccService) {}
+	constructor(
+		private readonly areasTccService: AreasTccService,
+		private readonly permissoesService: PermissoesService,
+	) {}
+
+	/**
+	 * As áreas são do perfil de um docente. O administrador mexe em todas; a coordenação, nas dos
+	 * docentes dos seus cursos; os demais (o orientador cria áreas), só nas próprias.
+	 */
+	private async exigirAreaPermitida(usuario: UsuarioEntity, codigos: unknown[]): Promise<void> {
+		const donos = codigos.filter((c) => c !== undefined && c !== null).map(String);
+		const userId = usuario.id as string;
+		if (await this.permissoesService.ehCoordenacaoOuAdmin(userId)) {
+			const cursos = await this.permissoesService.cursosDaCoordenacao(userId);
+			if (cursos === null) return;
+			for (const dono of donos) {
+				const doDocente = await this.permissoesService.cursosDoDocente(dono);
+				if (doDocente.length > 0 && !doDocente.some((c) => cursos.includes(c))) {
+					throw new HttpException({ message: "Permissão negada: recurso de outro curso" }, 403);
+				}
+			}
+			return;
+		}
+		const meuCodigo = await this.permissoesService.codigoDocenteDoUsuario(userId);
+		if (!meuCodigo || donos.some((d) => d !== meuCodigo)) {
+			throw new HttpException({ message: "Permissão negada: só é possível alterar as próprias áreas" }, 403);
+		}
+	}
 
 	@Get()
 	@RequerPermissao(Permissoes.AREA_TCC.VISUALIZAR, Permissoes.AREA_TCC.VISUALIZAR_TODAS)
@@ -30,14 +60,16 @@ export class AreasTccController {
 	@Post()
 	@HttpCode(200)
 	@RequerPermissao(Permissoes.AREA_TCC.CRIAR)
-	async criaAreaTcc(@Body("formData") formData: CriarAreaTccDto) {
+	async criaAreaTcc(@Body("formData") formData: CriarAreaTccDto, @UsuarioAtual() usuario: UsuarioEntity) {
+		await this.exigirAreaPermitida(usuario, [formData?.codigo_docente ?? ""]);
 		await this.areasTccService.criarAreaTcc(formData);
 	}
 
 	@Put()
 	@HttpCode(200)
 	@RequerPermissao(Permissoes.AREA_TCC.EDITAR)
-	async atualizaAreaTcc(@Body("formData") formData: AtualizarAreaTccDto) {
+	async atualizaAreaTcc(@Body("formData") formData: AtualizarAreaTccDto, @UsuarioAtual() usuario: UsuarioEntity) {
+		await this.exigirAreaPermitida(usuario, [await this.areasTccService.obterDonoDaArea(Number(formData?.id)), formData?.codigo_docente]);
 		const sucesso = await this.areasTccService.atualizarAreaTcc(formData);
 
 		if (!sucesso) {
@@ -48,7 +80,8 @@ export class AreasTccController {
 	@Delete(":id")
 	@HttpCode(200)
 	@RequerPermissao(Permissoes.AREA_TCC.DELETAR)
-	async deletaAreaTcc(@Param("id") id: string) {
+	async deletaAreaTcc(@Param("id") id: string, @UsuarioAtual() usuario: UsuarioEntity) {
+		await this.exigirAreaPermitida(usuario, [await this.areasTccService.obterDonoDaArea(Number(id))]);
 		try {
 			const sucesso = await this.areasTccService.deletarAreaTcc(Number(id));
 

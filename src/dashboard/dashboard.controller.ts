@@ -1,5 +1,6 @@
-import { Controller, Get, Query, Res, UseGuards } from "@nestjs/common";
+import { Controller, Get, NotFoundException, Query, Res, UseGuards } from "@nestjs/common";
 import type { Response } from "express";
+import { icsHabilitado } from "../common/ical";
 import { RequerGrupo } from "../common/decorators/grupos.decorator";
 import { UsuarioAtual } from "../common/decorators/usuario-atual.decorator";
 import { GruposGuard } from "../common/guards/grupos.guard";
@@ -56,6 +57,7 @@ export class DashboardController {
 			filtros = await this.escopo.aplicar(usuario.id as string, query);
 		}
 		if (query.formato === "ics") {
+			if (!icsHabilitado()) throw new NotFoundException("Formato indisponível");
 			// Baixada com o token (não é assinatura por URL): a mesma agenda da tela, em iCalendar.
 			res.setHeader("Content-Type", "text/calendar; charset=utf-8");
 			res.setHeader("Content-Disposition", 'attachment; filename="defesas.ics"');

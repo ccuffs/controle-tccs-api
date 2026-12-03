@@ -22,6 +22,7 @@ import { Permissoes } from "../permissoes/permissoes.enum";
 import { AtualizarDocenteDto } from "./dto/atualizar-docente.dto";
 import { CriarDocenteDto } from "./dto/criar-docente.dto";
 import { DocentesService } from "./docentes.service";
+import { EscopoCurso } from "../common/escopo-curso/escopo-curso";
 
 /** Porta de src/resources/docentes-resource.js + src/services/docentes-service.js. */
 @Controller("docentes")
@@ -36,7 +37,10 @@ export class DocentesController {
 		return { docentes };
 	}
 
+	// Escopo da coordenação: o curso dos papéis (orientador/banca) precisa ser um dos seus. Sem isso,
+	// criaria vínculo (e grupo, e `usuario_curso` para o ID informado) em qualquer curso.
 	@Post()
+	@EscopoCurso({ curso: ["body.formData.id_curso"] })
 	@HttpCode(200)
 	@UseGuards(JwtAuthGuard, PermissoesGuard)
 	@RequerPermissao(Permissoes.DOCENTE.CRIAR)
@@ -44,7 +48,9 @@ export class DocentesController {
 		return this.docentesService.criarDocente(formData);
 	}
 
+	// O próprio docente edita o perfil (sala e SIAPE); a coordenação, só docentes dos seus cursos.
 	@Put()
+	@EscopoCurso({ docente: ["body.formData.codigo"], proprioDocente: ["body.formData.codigo"] })
 	@HttpCode(200)
 	@UseGuards(JwtAuthGuard)
 	async atualizaDocente(@UsuarioAtual() usuario: UsuarioEntity, @Body("formData") formData: AtualizarDocenteDto) {
@@ -57,6 +63,7 @@ export class DocentesController {
 	}
 
 	@Delete(":codigo")
+	@EscopoCurso({ docente: ["params.codigo"] })
 	@HttpCode(200)
 	@UseGuards(JwtAuthGuard, PermissoesGuard)
 	@RequerPermissao(Permissoes.DOCENTE.DELETAR)

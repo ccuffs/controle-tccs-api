@@ -6,6 +6,14 @@
  * 14:00Z). Por isso o horário sai como hora local de America/Sao_Paulo, sem conversão.
  */
 
+/**
+ * Exportação em iCalendar desligada por enquanto: só responde com AGENDA_ICS=true no .env.
+ * Sem isso, `?formato=ics` responde 404, como se não existisse.
+ */
+export function icsHabilitado(): boolean {
+	return process.env.AGENDA_ICS?.trim().toLowerCase() === "true";
+}
+
 /** Duração presumida de uma defesa, em minutos (a defesa não tem horário de término no banco). */
 export const DURACAO_DEFESA_MIN = 60;
 

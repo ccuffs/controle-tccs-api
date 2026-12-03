@@ -54,6 +54,26 @@ function valoresEm(atual: unknown, partes: string[]): unknown[] {
 	return valoresEm((atual as Record<string, unknown>)[parte as string], resto);
 }
 
+/**
+ * Identificadores numéricos (curso, TCC, orientação, tema, matrícula) só com dígitos. O guard e as
+ * checagens de dono convertem com `Number` e os repositórios filtram com `parseInt`: em notação
+ * científica os dois divergem (`Number("46.1e1")` = 461, `parseInt("46.1e1")` = 46), e a checagem
+ * aprovaria um recurso enquanto a consulta leria outro.
+ */
+const SO_DIGITOS = /^\d+$/;
+
+function exigirSoDigitos(req: RequisicaoComUsuario, caminhos: string[] = []): void {
+	for (const caminho of caminhos) {
+		for (const v of valoresEm(req, caminho.split("."))) {
+			if (v === undefined || v === null || v === "") continue;
+			if (typeof v === "number" ? !Number.isSafeInteger(v) || v < 0 : !SO_DIGITOS.test(String(v))) {
+				const campo = caminho.split(".").pop();
+				throw new HttpException({ message: `Dados inválidos: ${campo}.` }, 400);
+			}
+		}
+	}
+}
+
 function valorEm(req: RequisicaoComUsuario, caminho: string): unknown {
 	return valoresEm(req, caminho.split("."))[0];
 }
@@ -83,6 +103,17 @@ export class EscopoCursoGuard implements CanActivate {
 
 		const req = context.switchToHttp().getRequest<RequisicaoComUsuario>();
 		if (!req.user) throw new HttpException({ message: "Usuário não autenticado" }, 401);
+
+		// Vale para todos os perfis (não só a coordenação): as checagens de dono dos controllers
+		// usam os mesmos valores.
+		exigirSoDigitos(req, [
+			...(regra.curso ?? []),
+			...(regra.tcc ?? []),
+			...(regra.orientacao ?? []),
+			...(regra.tema ?? []),
+			...(regra.matricula ?? []),
+			...(regra.consultaPorCurso ? ["query.id_curso"] : []),
+		]);
 
 		const cursos = await this.permissoesService.cursosDaCoordenacao(req.user.id as string);
 		if (cursos === null) return true;

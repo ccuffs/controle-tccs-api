@@ -50,6 +50,8 @@ JWT_SECRET=sua_chave_secreta
 # Opcional, atrás de proxy reverso: número de proxies (ex.: 1) ou endereços confiáveis.
 # Faz o limite de requisições da agenda pública contar pelo IP do visitante.
 TRUST_PROXY=1
+# Opcional: libera a exportação da agenda de defesas em iCalendar (?formato=ics). Desligada por padrão.
+# AGENDA_ICS=true
 ```
 
 2. Busque o script SQL para criar a estrutura do banco de dados utilizando a extensão ERD Editor  em database.erd.json e execute no banco de dados.

@@ -1,7 +1,9 @@
 import { Injectable } from "@nestjs/common";
 import { InjectModel } from "@nestjs/sequelize";
+import { Op } from "sequelize";
 import {
 	BancaCursoEntity,
+	ConviteEntity,
 	DefesaEntity,
 	DicenteEntity,
 	DocenteEntity,
@@ -38,6 +40,7 @@ export class PermissoesService {
 		@InjectModel(BancaCursoEntity) private readonly bancaCursoModel: typeof BancaCursoEntity,
 		@InjectModel(TemaTccEntity) private readonly temaModel: typeof TemaTccEntity,
 		@InjectModel(DefesaEntity) private readonly defesaModel: typeof DefesaEntity,
+		@InjectModel(ConviteEntity) private readonly conviteModel: typeof ConviteEntity,
 	) {}
 
 	async buscarPermissoesDoUsuario(userId: string): Promise<PermissaoConsolidada[]> {
@@ -259,6 +262,23 @@ export class PermissoesService {
 	async ehCoordenacaoOuAdmin(userId: string): Promise<boolean> {
 		const grupos = await this.buscarGruposDoUsuario(userId).catch(() => [] as GrupoEntity[]);
 		return grupos.some((g) => g.id === Permissoes.GRUPOS.ADMIN || g.id === Permissoes.GRUPOS.PROFESSOR_CCR);
+	}
+
+	/** Código do orientador principal do TCC (null se ainda não tiver). */
+	async codigoOrientadorDoTcc(idTcc: number): Promise<string | null> {
+		if (!Number.isInteger(idTcc)) return null;
+		const orientacao = await this.orientacaoModel.findOne({ attributes: ["codigo_docente"], where: { id_tcc: idTcc, orientador: true } });
+		return orientacao?.codigo_docente ?? null;
+	}
+
+	/** Docentes que aceitaram o convite de banca do TCC na fase (com resposta registrada). */
+	async bancaAceitaDoTcc(idTcc: number, fase: number): Promise<string[]> {
+		if (!Number.isInteger(idTcc) || !Number.isInteger(fase)) return [];
+		const convites = await this.conviteModel.findAll({
+			attributes: ["codigo_docente"],
+			where: { id_tcc: idTcc, fase, orientacao: false, aceito: true, data_feedback: { [Op.ne]: null } },
+		});
+		return convites.map((c) => c.codigo_docente);
 	}
 
 	/** Indica se o usuário é o orientador principal do TCC (quem registra as notas da banca). */

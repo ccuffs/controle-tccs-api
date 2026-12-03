@@ -101,6 +101,16 @@ export class ConvitesController {
 			if (!pertence) {
 				throw new HttpException({ message: "Permissão negada: recurso pertence a outro usuário" }, 403);
 			}
+
+			// O convite do discente nasce pendente: a resposta é do docente. O service grava
+			// `aceito = orientacao` (aceite direto, usado pela coordenação ao definir o orientador);
+			// sem `orientacao` no corpo, o convite já é de orientação e fica sem resposta.
+			formData = {
+				...formData,
+				orientacao: formData.orientacao === false ? false : undefined,
+				mensagem_feedback: undefined,
+				data_feedback: undefined,
+			};
 		}
 
 		await this.convitesService.criarConvite(formData);

@@ -42,6 +42,20 @@ export class DefesasController {
 		private readonly permissoesService: PermissoesService,
 	) {}
 
+	/** Agendamento pelo discente: orientador do TCC e avaliadores com convite de banca aceito na fase. */
+	private async exigirBancaDoDiscente(dados: AgendarDefesaDto): Promise<void> {
+		const idTcc = Number(dados.id_tcc);
+		const orientador = await this.permissoesService.codigoOrientadorDoTcc(idTcc);
+		if (!orientador || dados.codigo_orientador !== orientador) {
+			throw new HttpException({ message: "Permissão negada: o orientador informado não é o orientador do TCC" }, 403);
+		}
+		const aceitos = await this.permissoesService.bancaAceitaDoTcc(idTcc, Number(dados.fase));
+		const membros = Array.isArray(dados.membros_banca) ? dados.membros_banca.map(String) : [];
+		if (new Set(membros).size !== membros.length || membros.some((m) => m === orientador || !aceitos.includes(m))) {
+			throw new HttpException({ message: "Permissão negada: a banca precisa ser formada por docentes que aceitaram o convite" }, 403);
+		}
+	}
+
 	/** Verifica propriedade do TCC; lança 403 se o discente não for dono. */
 	private async exigirPropriedadeTcc(idTcc: number, userId: string): Promise<void> {
 		const matricula = await this.permissoesService.buscarMatriculaDoUsuario(userId);
@@ -113,13 +127,15 @@ export class DefesasController {
 	@RequerGrupo(Permissoes.GRUPOS.PROFESSOR_CCR, Permissoes.GRUPOS.ADMIN, Permissoes.GRUPOS.ESTUDANTE)
 	@RequerPermissao(Permissoes.TRABALHO_CONCLUSAO.CRIAR)
 	async agendarDefesa(@Body() dados: AgendarDefesaDto, @UsuarioAtual() usuario: UsuarioEntity) {
-		// Estudantes só podem agendar a defesa do próprio TCC
-		const grupos = await this.permissoesService.buscarGruposDoUsuario(usuario.id as string);
-		const ehApenasEstudante = grupos.every(
-			(g) => g.id === Permissoes.GRUPOS.ESTUDANTE,
-		);
-		if (ehApenasEstudante && dados.id_tcc) {
-			await this.exigirPropriedadeTcc(dados.id_tcc, usuario.id as string);
+		// Fora da coordenação (o grupo restante é o estudante, mesmo que tenha outro grupo junto): só o
+		// próprio TCC, com o orientador do TCC e os dois avaliadores que aceitaram o convite de banca
+		// da fase. Sem isso, o discente poria qualquer docente na banca e apagaria a disponibilidade dele.
+		if (!(await this.permissoesService.ehCoordenacaoOuAdmin(usuario.id as string))) {
+			if (!Number.isInteger(Number(dados.id_tcc))) {
+				throw new HttpException({ message: "Parâmetros inválidos" }, 400);
+			}
+			await this.exigirPropriedadeTcc(Number(dados.id_tcc), usuario.id as string);
+			await this.exigirBancaDoDiscente(dados);
 		}
 		const resultado = await this.defesasService.agendarDefesa(dados);
 		return {

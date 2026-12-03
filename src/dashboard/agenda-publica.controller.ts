@@ -1,5 +1,6 @@
-import { Controller, Get, Param, ParseIntPipe, Query, Res, UseGuards } from "@nestjs/common";
+import { Controller, Get, NotFoundException, Param, ParseIntPipe, Query, Res, UseGuards } from "@nestjs/common";
 import type { Response } from "express";
+import { icsHabilitado } from "../common/ical";
 import { DashboardService } from "./dashboard.service";
 import { AgendaPublicaDto } from "./dto/agenda-publica.dto";
 import { LimiteAgendaPublicaGuard } from "./limite-agenda-publica.guard";
@@ -22,6 +23,7 @@ export class AgendaPublicaController {
 	) {
 		// `?formato=ics`: a mesma agenda em iCalendar, para assinar no Google Agenda, Outlook etc.
 		if (query.formato === "ics") {
+			if (!icsHabilitado()) throw new NotFoundException("Formato indisponível");
 			const { nome, ics } = await this.dashboardService.agendaPublicaCursoIcs(idCurso);
 			res.setHeader("Content-Type", "text/calendar; charset=utf-8");
 			res.setHeader("Content-Disposition", `inline; filename="${nome}.ics"`);
