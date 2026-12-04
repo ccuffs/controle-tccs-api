@@ -16,7 +16,8 @@ import {
 	respostaUsuario,
 } from "../usuarios/provisionamento-usuario.service";
 
-export type ResultadoUsuarioDicente = RespostaUsuario;
+/** Situação do usuário e, no cadastro, o nome como foi gravado (grafia de nome próprio). */
+export type ResultadoUsuarioDicente = RespostaUsuario & { nome?: string };
 
 export interface OrientacaoDataPdf {
 	ano: number;
@@ -82,20 +83,21 @@ export class DicentesService {
 			throw new HttpException({ message: "Já existe um dicente com esta matrícula" }, 400);
 		}
 
-		const resultado = await this.sequelize.transaction(async (transaction) => {
+		const { dicente, resultado } = await this.sequelize.transaction(async (transaction) => {
 			const dicente = await this.dicenteModel.create(
 				{ matricula: dados.matricula, nome: dados.nome, email: dados.email } as Partial<DicenteEntity>,
 				{ transaction },
 			);
-			return this.provisionamento.garantirAcessoDiscente(
+			const resultado = await this.provisionamento.garantirAcessoDiscente(
 				dicente,
 				Permissoes.GRUPOS.ESTUDANTE,
 				dados.id_curso,
 				transaction,
 				dados.id_usuario,
 			);
+			return { dicente, resultado };
 		});
-		return respostaUsuario(resultado);
+		return { ...respostaUsuario(resultado), nome: dicente.nome };
 	}
 
 	/**

@@ -81,13 +81,8 @@ export class TrabalhoConclusaoController {
 			}
 		}
 
-		const trabalho = await this.trabalhoConclusaoService.buscarPorDiscente(matricula);
-
-		if (!trabalho) {
-			throw new HttpException({ message: "Trabalho de conclusão não encontrado" }, 404);
-		}
-
-		return trabalho;
+		// Sem TCC é o caminho normal do primeiro acesso: 200 sem corpo, não 404.
+		return (await this.trabalhoConclusaoService.buscarPorDiscente(matricula)) ?? null;
 	}
 
 	@Get("discente/:matricula/oferta-atual")
@@ -107,13 +102,8 @@ export class TrabalhoConclusaoController {
 				}
 			}
 
-			const trabalho = await this.trabalhoConclusaoService.buscarPorDiscenteOfertaAtual(matricula);
-
-			if (!trabalho) {
-				throw new HttpException({ message: "Trabalho de conclusão não encontrado na oferta atual" }, 404);
-			}
-
-			return trabalho;
+			// Sem TCC na oferta atual: 200 sem corpo, não 404.
+			return (await this.trabalhoConclusaoService.buscarPorDiscenteOfertaAtual(matricula)) ?? null;
 		} catch (error) {
 			if (error instanceof HttpException) {
 				throw error;
