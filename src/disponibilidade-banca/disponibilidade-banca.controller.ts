@@ -27,7 +27,7 @@ export class DisponibilidadeBancaController {
 
 	/**
 	 * Fora da coordenação, cada docente só grava a própria disponibilidade: a dos demais
-	 * orientadores e bancas do curso pode ser consultada, mas não alterada.
+	 * orientadores e bancas do curso pode ser consultada (ver `garantirLeitura`), mas não alterada.
 	 */
 	private async garantirProprioDocente(usuario: UsuarioEntity, codigos: unknown[]) {
 		const grupos = await this.permissoesService.buscarGruposDoUsuario(usuario.id as string);
@@ -38,10 +38,27 @@ export class DisponibilidadeBancaController {
 		}
 	}
 
+	/**
+	 * Leitura da disponibilidade de outro docente (ver `podeVerDisponibilidade`): sem isso, qualquer
+	 * discente ou docente consultaria a grade de qualquer docente de qualquer curso.
+	 */
+	private async garantirLeitura(usuario: UsuarioEntity, codigo: unknown, idCurso: unknown) {
+		const curso = idCurso === undefined || idCurso === null || idCurso === "" ? null : Number(idCurso);
+		const permitido =
+			typeof codigo === "string" && codigo !== ""
+				? await this.permissoesService.podeVerDisponibilidade(usuario.id as string, codigo, curso)
+				: await this.permissoesService.ehCoordenacaoOuAdmin(usuario.id as string);
+		if (!permitido) {
+			throw new HttpException({ message: "Permissão negada: disponibilidade de outro docente" }, 403);
+		}
+	}
+
 	@Get()
 	@EscopoCurso({ consultaPorCurso: true, proprioDocente: ["query.codigo_docente"] })
 	@RequerPermissao(Permissoes.DISPONIBILIDADE_BANCA.VISUALIZAR, Permissoes.DISPONIBILIDADE_BANCA.VISUALIZAR_TODOS)
-	async retornaTodasDisponibilidades(@Query() query: FiltrosDisponibilidade) {
+	async retornaTodasDisponibilidades(@Query() query: FiltrosDisponibilidade, @UsuarioAtual() usuario: UsuarioEntity) {
+		// Fora da coordenação, a consulta precisa nomear o docente.
+		await this.garantirLeitura(usuario, query.codigo_docente, query.id_curso);
 		const disponibilidades = await this.disponibilidadeBancaService.obterTodasDisponibilidades(query);
 		return { disponibilidades };
 	}
@@ -57,7 +74,9 @@ export class DisponibilidadeBancaController {
 		@Param("codigo_docente") codigoDocente: string,
 		@Param("data_defesa") dataDefesa: string,
 		@Param("hora_defesa") horaDefesa: string,
+		@UsuarioAtual() usuario: UsuarioEntity,
 	) {
+		await this.garantirLeitura(usuario, codigoDocente, idCurso);
 		const disponibilidade = await this.disponibilidadeBancaService.obterDisponibilidade(
 			ano,
 			semestre,
@@ -79,7 +98,9 @@ export class DisponibilidadeBancaController {
 		@Param("semestre") semestre: string,
 		@Param("id_curso") idCurso: string,
 		@Param("fase") fase: string,
+		@UsuarioAtual() usuario: UsuarioEntity,
 	) {
+		await this.garantirLeitura(usuario, codigoDocente, idCurso);
 		const disponibilidades = await this.disponibilidadeBancaService.obterDisponibilidadesPorDocenteEOferta(
 			codigoDocente,
 			ano,
@@ -99,7 +120,9 @@ export class DisponibilidadeBancaController {
 		@Param("semestre") semestre: string,
 		@Param("id_curso") idCurso: string,
 		@Param("fase") fase: string,
+		@UsuarioAtual() usuario: UsuarioEntity,
 	) {
+		await this.garantirLeitura(usuario, codigoDocente, idCurso);
 		const grade = await this.disponibilidadeBancaService.obterGradeDisponibilidade(codigoDocente, ano, semestre, idCurso, fase);
 		return { grade };
 	}

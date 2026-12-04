@@ -231,6 +231,58 @@ export class PermissoesService {
 		return [...new Set(linhas.map((l) => Number(l.id_curso)))];
 	}
 
+	/** Códigos dos docentes vinculados como orientador ou banca a algum dos cursos informados. */
+	async docentesVinculadosAosCursos(cursos: number[]): Promise<Set<string>> {
+		if (cursos.length === 0) return new Set();
+		const onde = { where: { id_curso: cursos }, attributes: ["codigo_docente"], raw: true };
+		const [orientador, banca] = await Promise.all([this.orientadorCursoModel.findAll(onde), this.bancaCursoModel.findAll(onde)]);
+		const linhas = [...orientador, ...banca] as unknown as { codigo_docente: string }[];
+		return new Set(linhas.map((l) => String(l.codigo_docente)));
+	}
+
+	/**
+	 * Leitura da disponibilidade de banca de um docente. Coordenação e administrador: sim (o curso da
+	 * coordenação é limitado pelo EscopoCursoGuard). A própria: sim. Outro docente: só em curso em que
+	 * o usuário é orientador/banca ou orienta/coorienta algum TCC. Discente: só os docentes com
+	 * orientação ou convite nos seus TCCs (orientador e banca, para agendar a defesa).
+	 */
+	async podeVerDisponibilidade(userId: string, codigoAlvo: string, idCurso: number | null): Promise<boolean> {
+		if (await this.ehCoordenacaoOuAdmin(userId)) return true;
+
+		const meuCodigo = await this.codigoDocenteDoUsuario(userId);
+		if (meuCodigo) {
+			if (meuCodigo === codigoAlvo) return true;
+			if (idCurso === null || !Number.isInteger(idCurso)) return false;
+			if ((await this.cursosDoDocente(meuCodigo)).includes(idCurso)) return true;
+			const orientacoes = (await this.orientacaoModel.findAll({
+				attributes: ["id_tcc"],
+				where: { codigo_docente: meuCodigo },
+				raw: true,
+			})) as unknown as { id_tcc: number }[];
+			if (orientacoes.length === 0) return false;
+			const tcc = await this.tccModel.findOne({
+				attributes: ["id"],
+				where: { id: orientacoes.map((o) => o.id_tcc), id_curso: idCurso },
+			});
+			return tcc !== null;
+		}
+
+		const matricula = await this.buscarMatriculaDoUsuario(userId);
+		if (!matricula) return false;
+		const tccs = (await this.tccModel.findAll({
+			attributes: ["id"],
+			where: { matricula, ...(idCurso !== null && Number.isInteger(idCurso) ? { id_curso: idCurso } : {}) },
+			raw: true,
+		})) as unknown as { id: number }[];
+		if (tccs.length === 0) return false;
+		const idsTcc = tccs.map((t) => t.id);
+		const [orientacao, convite] = await Promise.all([
+			this.orientacaoModel.findOne({ attributes: ["id"], where: { id_tcc: idsTcc, codigo_docente: codigoAlvo } }),
+			this.conviteModel.findOne({ attributes: ["id_tcc"], where: { id_tcc: idsTcc, codigo_docente: codigoAlvo } }),
+		]);
+		return orientacao !== null || convite !== null;
+	}
+
 	/** Docente dono do tema (null se o tema não existir). */
 	async docenteDoTema(idTema: number): Promise<string | null> {
 		if (!Number.isInteger(idTema)) return null;

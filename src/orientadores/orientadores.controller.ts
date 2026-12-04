@@ -1,6 +1,8 @@
 import { Body, Controller, Delete, Get, HttpCode, HttpException, Param, Post, Query, UseGuards, UseInterceptors } from "@nestjs/common";
 import { SemDadosInternosDocenteInterceptor } from "../common/interceptors/sem-dados-internos-docente.interceptor";
+import { RequerGrupo } from "../common/decorators/grupos.decorator";
 import { RequerPermissao } from "../common/decorators/permissoes.decorator";
+import { GruposGuard } from "../common/guards/grupos.guard";
 import { JwtAuthGuard } from "../common/guards/jwt-auth.guard";
 import { PermissoesGuard } from "../common/guards/permissoes.guard";
 import { Permissoes } from "../permissoes/permissoes.enum";
@@ -63,6 +65,8 @@ export class OrientadoresController {
 	@Post()
 	@EscopoCurso({ curso: ["body.formData.id_curso"] })
 	@HttpCode(200)
+	@UseGuards(GruposGuard)
+	@RequerGrupo(Permissoes.GRUPOS.PROFESSOR_CCR, Permissoes.GRUPOS.ADMIN)
 	@RequerPermissao(Permissoes.ORIENTACAO.CRIAR)
 	async criaOrientacao(@Body("formData") formData: CriarOrientadorDto) {
 		return this.orientadoresService.criarOrientacao(formData);
@@ -71,6 +75,8 @@ export class OrientadoresController {
 	@Delete(":id_curso/:codigo_docente")
 	@EscopoCurso({ curso: ["params.id_curso"] })
 	@HttpCode(200)
+	@UseGuards(GruposGuard)
+	@RequerGrupo(Permissoes.GRUPOS.PROFESSOR_CCR, Permissoes.GRUPOS.ADMIN)
 	@RequerPermissao(Permissoes.ORIENTACAO.DELETAR)
 	async deletaOrientacao(
 		@Param("id_curso") idCurso: string,

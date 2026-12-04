@@ -98,9 +98,15 @@ export class OrientacoesController {
 		return { orientacoes };
 	}
 
+	/**
+	 * Só a coordenação e o administrador: quem cria a orientação vira orientador do TCC e passa a
+	 * ver e alterar tudo dele. A permissão ORIENTACAO.CRIAR sozinha dependeria de `grupo_permissao`.
+	 */
 	@Post()
 	@EscopoCurso({ tcc: ["body.formData.id_tcc"] })
 	@HttpCode(HttpStatus.CREATED)
+	@UseGuards(GruposGuard)
+	@RequerGrupo(Permissoes.GRUPOS.PROFESSOR_CCR, Permissoes.GRUPOS.ADMIN)
 	@RequerPermissao(Permissoes.ORIENTACAO.CRIAR)
 	async criaOrientacao(@Body("formData") formData: CriarOrientacaoDto) {
 		const orientacao = await this.orientacoesService.criarOrientacao(formData);
@@ -123,6 +129,8 @@ export class OrientacoesController {
 
 	@Delete(":id")
 	@EscopoCurso({ orientacao: ["params.id"] })
+	@UseGuards(GruposGuard)
+	@RequerGrupo(Permissoes.GRUPOS.PROFESSOR_CCR, Permissoes.GRUPOS.ADMIN)
 	@RequerPermissao(Permissoes.ORIENTACAO.DELETAR)
 	async deletaOrientacaoPorId(@Param("id") id: string) {
 		const sucesso = await this.orientacoesService.deletarOrientacao(Number(id));

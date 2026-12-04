@@ -83,7 +83,8 @@ export class DicentesController {
 	@Post()
 	@EscopoCurso({ curso: ["body.formData.id_curso"] })
 	@HttpCode(200)
-	@UseGuards(JwtAuthGuard, PermissoesGuard)
+	@UseGuards(JwtAuthGuard, PermissoesGuard, GruposGuard)
+	@RequerGrupo(Permissoes.GRUPOS.PROFESSOR_CCR, Permissoes.GRUPOS.ADMIN)
 	@RequerPermissao(Permissoes.DICENTE.CRIAR)
 	async criaDicente(@Body("formData") formData: CriarDicenteDto) {
 		const usuario = await this.dicentesService.criarDicente(formData);
@@ -94,7 +95,8 @@ export class DicentesController {
 	@Post(":matricula/orientacao")
 	@EscopoCurso({ matricula: ["params.matricula"], curso: ["body.formData.id_curso"] })
 	@HttpCode(200)
-	@UseGuards(JwtAuthGuard, PermissoesGuard)
+	@UseGuards(JwtAuthGuard, PermissoesGuard, GruposGuard)
+	@RequerGrupo(Permissoes.GRUPOS.PROFESSOR_CCR, Permissoes.GRUPOS.ADMIN)
 	@RequerPermissao(Permissoes.DICENTE.CRIAR)
 	async criaOrientacao(
 		@Param("matricula") matricula: string,
@@ -119,7 +121,8 @@ export class DicentesController {
 	@Delete(":matricula")
 	@EscopoCurso({ matricula: ["params.matricula"] })
 	@HttpCode(200)
-	@UseGuards(JwtAuthGuard, PermissoesGuard)
+	@UseGuards(JwtAuthGuard, PermissoesGuard, GruposGuard)
+	@RequerGrupo(Permissoes.GRUPOS.PROFESSOR_CCR, Permissoes.GRUPOS.ADMIN)
 	@RequerPermissao(Permissoes.DICENTE.DELETAR)
 	async deletaDicente(@Param("matricula") matricula: string) {
 		try {
@@ -176,7 +179,8 @@ export class DicentesController {
 	// Guards antes de Interceptors), corrigindo a ordem invertida do multer legado
 	// (upload.single("pdf") rodava antes de auth.autenticarUsuario em dicentes-resource.js).
 	@Post("processar-pdf")
-	@UseGuards(JwtAuthGuard, PermissoesGuard)
+	@UseGuards(JwtAuthGuard, PermissoesGuard, GruposGuard)
+	@RequerGrupo(Permissoes.GRUPOS.PROFESSOR_CCR, Permissoes.GRUPOS.ADMIN)
 	@RequerPermissao(Permissoes.DICENTE.CRIAR)
 	@UseInterceptors(FileInterceptor("pdf", uploadPdfOptions))
 	async processarEInserirPDFDicentes(

@@ -59,6 +59,8 @@ export class DatasDefesaController {
 	@Post()
 	@EscopoCurso({ curso: ["body.id_curso"] })
 	@HttpCode(HttpStatus.CREATED)
+	@UseGuards(GruposGuard)
+	@RequerGrupo(Permissoes.GRUPOS.PROFESSOR_CCR, Permissoes.GRUPOS.ADMIN)
 	@RequerPermissao(Permissoes.OFERTA_TCC.CRIAR, Permissoes.OFERTA_TCC.EDITAR)
 	async criaDataDefesa(@Body() dadosDataDefesa: CriarDataDefesaDto) {
 		try {
@@ -74,6 +76,8 @@ export class DatasDefesaController {
 
 	@Put(":ano/:semestre/:id_curso/:fase")
 	@EscopoCurso({ curso: ["params.id_curso"] })
+	@UseGuards(GruposGuard)
+	@RequerGrupo(Permissoes.GRUPOS.PROFESSOR_CCR, Permissoes.GRUPOS.ADMIN)
 	@RequerPermissao(Permissoes.OFERTA_TCC.EDITAR)
 	async atualizaDataDefesa(
 		@Param("ano") ano: string,
@@ -98,7 +102,7 @@ export class DatasDefesaController {
 		}
 	}
 
-	/** Só coordenação e administrador: o grupo orientador também tem OFERTA_TCC.DELETAR. */
+	/** Escrita só da coordenação e do administrador: o grupo orientador também tem permissões de OFERTA_TCC. */
 	@Delete(":ano/:semestre/:id_curso/:fase")
 	@EscopoCurso({ curso: ["params.id_curso"] })
 	@UseGuards(GruposGuard)

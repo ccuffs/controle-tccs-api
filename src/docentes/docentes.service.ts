@@ -107,8 +107,12 @@ export class DocentesService {
 			return sucesso ? { id_usuario: docenteUsuario.id_usuario } : null;
 		}
 
+		// Outro docente: coordenação ou administrador, com DOCENTE.EDITAR (a permissão sozinha
+		// dependeria de `grupo_permissao`).
 		const permissoesUsuario = await this.permissoesService.buscarPermissoesDoUsuario(idUsuarioAutenticado);
-		const temPermissao = permissoesUsuario.some((permissao) => permissao.id === Permissoes.DOCENTE.EDITAR);
+		const temPermissao =
+			permissoesUsuario.some((permissao) => permissao.id === Permissoes.DOCENTE.EDITAR) &&
+			(await this.permissoesService.ehCoordenacaoOuAdmin(idUsuarioAutenticado));
 
 		if (!temPermissao) {
 			throw new HttpException(

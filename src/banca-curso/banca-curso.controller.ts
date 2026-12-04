@@ -1,5 +1,7 @@
 import { Body, Controller, Delete, Get, HttpCode, HttpException, Param, Post, Query, UseGuards } from "@nestjs/common";
+import { RequerGrupo } from "../common/decorators/grupos.decorator";
 import { RequerPermissao } from "../common/decorators/permissoes.decorator";
+import { GruposGuard } from "../common/guards/grupos.guard";
 import { JwtAuthGuard } from "../common/guards/jwt-auth.guard";
 import { PermissoesGuard } from "../common/guards/permissoes.guard";
 import { Permissoes } from "../permissoes/permissoes.enum";
@@ -53,6 +55,8 @@ export class BancaCursoController {
 	@Post()
 	@EscopoCurso({ curso: ["body.formData.id_curso"] })
 	@HttpCode(200)
+	@UseGuards(GruposGuard)
+	@RequerGrupo(Permissoes.GRUPOS.PROFESSOR_CCR, Permissoes.GRUPOS.ADMIN)
 	@RequerPermissao(Permissoes.ORIENTACAO.CRIAR)
 	async criaVinculo(@Body("formData") formData: CriarBancaCursoDto) {
 		return this.bancaCursoService.criarVinculo(formData);
@@ -61,6 +65,8 @@ export class BancaCursoController {
 	@Delete(":id_curso/:codigo_docente")
 	@EscopoCurso({ curso: ["params.id_curso"] })
 	@HttpCode(200)
+	@UseGuards(GruposGuard)
+	@RequerGrupo(Permissoes.GRUPOS.PROFESSOR_CCR, Permissoes.GRUPOS.ADMIN)
 	@RequerPermissao(Permissoes.ORIENTACAO.DELETAR)
 	async removeVinculo(
 		@Param("id_curso") idCurso: string,
