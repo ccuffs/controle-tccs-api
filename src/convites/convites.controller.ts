@@ -27,11 +27,10 @@ import { ConvitesService } from "./convites.service";
 import { FiltrosConvites } from "./convites.repository";
 import { CriarConviteDto } from "./dto/criar-convite.dto";
 import { EscopoCurso } from "../common/escopo-curso/escopo-curso";
+import { CONVITE_ENCERRADO_COORDENACAO, ORIENTACAO_REMOVIDA } from "../common/convites";
 
 /** Tamanho da coluna `convite.mensagem_feedback`. */
 const MAX_MENSAGEM_FEEDBACK = 255;
-/** Texto gravado quando a coordenação remove uma orientação (o front mostra uma frase própria). */
-const ORIENTACAO_REMOVIDA = "Orientação removida pelo professor do CCR";
 
 /** Porta de src/resources/convite-resource.js + src/services/convite-service.js. */
 @Controller("convites")
@@ -155,8 +154,12 @@ export class ConvitesController {
 		) {
 			throw new HttpException({ message: "Dados inválidos: mensagem_feedback." }, 400);
 		}
-		// Fora da coordenação, cada docente só responde os convites endereçados a ele.
+		// Fora da coordenação, cada docente só responde os convites endereçados a ele, e não pode usar o
+		// texto do encerramento pela coordenação (ele libera o discente a convidar o mesmo docente de novo).
 		if (!(await this.permissoesService.ehCoordenacaoOuAdmin(usuario.id as string))) {
+			if (mensagem === CONVITE_ENCERRADO_COORDENACAO) {
+				throw new HttpException({ message: "Dados inválidos: mensagem_feedback." }, 400);
+			}
 			const meuCodigo = await this.permissoesService.codigoDocenteDoUsuario(usuario.id as string);
 			if (!meuCodigo || meuCodigo !== codigoDocente) {
 				throw new HttpException({ message: "Permissão negada: o convite é de outro docente" }, 403);

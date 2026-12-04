@@ -94,11 +94,6 @@ export class ConvitesRepository {
 		});
 	}
 
-	async verificarConviteExiste(idTcc: number, codigoDocente: string, fase: number): Promise<boolean> {
-		const convite = await this.conviteModel.findOne({ where: { id_tcc: idTcc, codigo_docente: codigoDocente, fase } });
-		return convite !== null;
-	}
-
 	async criarConvite(dadosConvite: Partial<ConviteEntity>): Promise<ConviteEntity> {
 		const convite = this.conviteModel.build(dadosConvite);
 		await convite.save();

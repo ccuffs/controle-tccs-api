@@ -2,6 +2,7 @@ import { Injectable } from "@nestjs/common";
 import { InjectModel } from "@nestjs/sequelize";
 import { Op, Transaction } from "sequelize";
 import { ConviteEntity, CursoEntity, DicenteEntity, DocenteEntity, OrientacaoEntity, TrabalhoConclusaoEntity } from "../database/entities";
+import { ORIENTACAO_REMOVIDA } from "../common/convites";
 
 export interface FiltrosOrientacoes {
 	id_tcc?: string;
@@ -217,7 +218,7 @@ export class OrientacoesRepository {
 	 */
 	async recusarConviteDaOrientacaoRemovida(idTcc: number, codigoDocente: string, transaction: Transaction | null = null): Promise<void> {
 		await this.conviteModel.update(
-			{ aceito: false, data_feedback: new Date(), mensagem_feedback: "Orientação removida pelo professor do CCR" } as Partial<ConviteEntity>,
+			{ aceito: false, data_feedback: new Date(), mensagem_feedback: ORIENTACAO_REMOVIDA } as Partial<ConviteEntity>,
 			{ where: { id_tcc: idTcc, codigo_docente: codigoDocente, orientacao: true, aceito: true }, transaction: transaction ?? undefined },
 		);
 	}

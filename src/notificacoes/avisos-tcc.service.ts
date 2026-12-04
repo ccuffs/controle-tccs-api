@@ -1,6 +1,7 @@
 import { Injectable, Logger } from "@nestjs/common";
 import { InjectConnection } from "@nestjs/sequelize";
 import { QueryTypes, Sequelize } from "sequelize";
+import { CONVITE_ENCERRADO_COORDENACAO } from "../common/convites";
 import { Destinatario, NotificacoesService } from "./notificacoes.service";
 
 /** Membros e data da defesa de uma fase, lidos antes e depois de uma alteração. */
@@ -86,6 +87,10 @@ export class AvisosTccService {
 			const nomes = await this.notificacoes.nomes([codigoDocente], tcc.discente?.matricula ? [tcc.discente.matricula] : []);
 			const docente = nomes.get(codigoDocente) ?? "O docente";
 			const discente = tcc.discente?.matricula ? nomes.get(tcc.discente.matricula) : undefined;
+			if (!aceito && mensagem === CONVITE_ENCERRADO_COORDENACAO) {
+				await this.conviteEncerrado(idTcc, codigoDocente, fase, orientacao, tcc, docente, discente);
+				return;
+			}
 			const verbo = aceito ? "aceitou" : "recusou";
 			const assunto = orientacao ? "o convite de orientação" : `o convite para a banca (${rotuloFase(fase)})`;
 			const evento = {
@@ -115,6 +120,58 @@ export class AvisosTccService {
 		});
 	}
 
+	/**
+	 * Convite pendente encerrado pela coordenação (T2-CCR-02): não é uma recusa do docente. O discente
+	 * fica livre para convidar outro docente (ou o mesmo, que reabre o convite); o aviso do docente
+	 * substitui o do convite (mesma chave), e os orientadores sabem do encerramento na banca.
+	 */
+	private async conviteEncerrado(
+		idTcc: number,
+		codigoDocente: string,
+		fase: number,
+		orientacao: boolean,
+		tcc: { discente: Destinatario | null; orientadores: Destinatario[] },
+		docente: string,
+		discente: string | undefined,
+	): Promise<void> {
+		const chave = AvisosTccService.chaveConvite(idTcc, codigoDocente, fase);
+		const assunto = orientacao ? "convite de orientação" : `convite para a banca (${rotuloFase(fase)})`;
+		const evento = { tipo: "convite_encerrado", idTcc };
+		if (tcc.discente) {
+			await this.notificacoes.notificar(
+				{
+					...evento,
+					titulo: `A coordenação encerrou seu convite para ${docente}`,
+					texto: "Você já pode convidar outro docente",
+					link: "convites",
+					chave: `resposta:${chave}`,
+				},
+				[tcc.discente],
+			);
+		}
+		await this.notificacoes.notificar(
+			{
+				...evento,
+				titulo: `A coordenação encerrou o ${assunto} de ${discente ?? "um discente"}`,
+				link: "convites",
+				chave,
+			},
+			[{ codigoDocente, perfil: "docente" }],
+		);
+		if (!orientacao) {
+			await this.notificacoes.notificar(
+				{
+					...evento,
+					titulo: `A coordenação encerrou o ${assunto} de ${docente}`,
+					texto: discente ?? null,
+					link: "orientandos",
+					chave: `resposta:${chave}`,
+				},
+				tcc.orientadores.filter((o) => o.codigoDocente !== codigoDocente),
+			);
+		}
+	}
+
 	/** Convite cancelado ou apagado: some o aviso do docente. */
 	conviteExcluido(idTcc: number, codigoDocente: string, fase: number): Promise<void> {
 		return this.seguro("convite excluído", () =>
@@ -142,7 +199,9 @@ export class AvisosTccService {
 			const docente = nomes.get(codigoDocente) ?? codigoDocente;
 			const discente = tcc.discente?.matricula ? nomes.get(tcc.discente.matricula) : undefined;
 			const papel = orientador ? "orientador" : "coorientador";
-			const chave = `orientacao:${idTcc}:${codigoDocente}`;
+			const chave = AvisosTccService.chaveOrientacao(idTcc, codigoDocente);
+			// Novo orientador principal: o "A coordenação removeu sua orientação" (troca) perde o sentido.
+			if (orientador) await this.notificacoes.descartar(AvisosTccService.chaveOrientacaoRemovida(idTcc));
 			await this.notificacoes.notificar(
 				{ tipo: "orientacao", titulo: `Você foi registrado como ${papel}`, texto: juntar(discente, tcc.titulo), link: "orientandos", idTcc, chave },
 				[{ codigoDocente, perfil: "docente" }],
@@ -150,6 +209,54 @@ export class AvisosTccService {
 			if (tcc.discente) {
 				await this.notificacoes.notificar(
 					{ tipo: "orientacao", titulo: `${docente} foi registrado como seu ${papel}`, link: "meu-tcc", idTcc, chave },
+					[tcc.discente],
+				);
+			}
+		});
+	}
+
+	static chaveOrientacao(idTcc: number, codigoDocente: string): string {
+		return `orientacao:${idTcc}:${codigoDocente}`;
+	}
+
+	static chaveOrientacaoRemovida(idTcc: number): string {
+		return `orientacao-removida:${idTcc}`;
+	}
+
+	/**
+	 * Orientação removida pela coordenação (D2-04). O docente que saiu recebe um aviso que substitui o
+	 * "Você foi registrado como ..." (mesma chave); o do discente sobre esse docente é apagado. Sem
+	 * orientador principal, o discente é avisado para convidar outro. Na troca de orientador (o front
+	 * remove e depois registra o novo), orientacaoDefinida apaga esse aviso do discente.
+	 */
+	orientacaoRemovida(idTcc: number, codigoDocente: string, orientador: boolean): Promise<void> {
+		return this.seguro("orientação removida", async () => {
+			const chave = AvisosTccService.chaveOrientacao(idTcc, codigoDocente);
+			await this.notificacoes.descartar(chave);
+			const tcc = await this.notificacoes.participantesTcc(idTcc);
+			const nomes = await this.notificacoes.nomes([], tcc.discente?.matricula ? [tcc.discente.matricula] : []);
+			const discente = tcc.discente?.matricula ? nomes.get(tcc.discente.matricula) : undefined;
+			await this.notificacoes.notificar(
+				{
+					tipo: "orientacao_removida",
+					titulo: `Você não é mais ${orientador ? "orientador" : "coorientador"} de ${discente ?? "um discente"}`,
+					texto: tcc.titulo,
+					link: "orientandos",
+					idTcc,
+					chave,
+				},
+				[{ codigoDocente, perfil: "docente" }],
+			);
+			if (orientador && tcc.discente) {
+				await this.notificacoes.notificar(
+					{
+						tipo: "orientacao_removida",
+						titulo: "A coordenação removeu sua orientação",
+						texto: "Convide um novo orientador",
+						link: "meu-tcc",
+						idTcc,
+						chave: AvisosTccService.chaveOrientacaoRemovida(idTcc),
+					},
 					[tcc.discente],
 				);
 			}

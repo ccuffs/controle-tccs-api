@@ -1,6 +1,7 @@
 import { HttpException, Injectable } from "@nestjs/common";
 import { InjectConnection } from "@nestjs/sequelize";
 import { Sequelize } from "sequelize";
+import { CONVITE_ENCERRADO_COORDENACAO } from "../common/convites";
 import { ConviteEntity } from "../database/entities";
 import { DocentesRepository } from "../docentes/docentes.repository";
 import { AvisosTccService } from "../notificacoes/avisos-tcc.service";
@@ -26,14 +27,20 @@ export class ConvitesService {
 
 	async criarConvite(formData: CriarConviteDto): Promise<void> {
 		const fase = formData.fase === undefined ? 1 : formData.fase;
-		const conviteExiste = await this.convitesRepository.verificarConviteExiste(
-			formData.id_tcc,
-			formData.codigo_docente,
-			fase,
-		);
-
-		if (conviteExiste) {
-			throw new HttpException({ message: "Já existe um convite para este docente neste TCC" }, 400);
+		// A chave do convite é TCC + docente + fase: não há como ter uma segunda linha. O encerrado pela
+		// coordenação é reaberto (D2-06); o recusado pelo docente e o pendente ou aceito continuam bloqueados.
+		const existente = await this.convitesRepository.obterConvitePorIdEDocente(formData.id_tcc, formData.codigo_docente, fase);
+		const reabrir = Boolean(existente && existente.mensagem_feedback === CONVITE_ENCERRADO_COORDENACAO && !existente.aceito);
+		if (existente && !reabrir) {
+			const recusado = existente.data_feedback !== null && !existente.aceito;
+			throw new HttpException(
+				{
+					message: recusado
+						? "Este docente já recusou seu convite neste TCC. Convide outro docente."
+						: `Já existe um convite ${existente.aceito ? "aceito" : "pendente"} para este docente neste TCC.`,
+				},
+				400,
+			);
 		}
 
 		const dadosConvite: Partial<ConviteEntity> = {
@@ -48,7 +55,14 @@ export class ConvitesService {
 			fase,
 		};
 
-		await this.convitesRepository.criarConvite(dadosConvite);
+		if (reabrir) {
+			await this.convitesRepository.atualizarConvite(formData.id_tcc, formData.codigo_docente, fase, {
+				...dadosConvite,
+				data_feedback: dadosConvite.data_feedback ?? null,
+			});
+		} else {
+			await this.convitesRepository.criarConvite(dadosConvite);
+		}
 		// Convite sem resposta (enviado pelo discente): avisa o docente.
 		if (!dadosConvite.data_feedback) {
 			await this.avisos.conviteCriado(formData.id_tcc, formData.codigo_docente, fase, dadosConvite.orientacao !== false);

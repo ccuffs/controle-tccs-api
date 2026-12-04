@@ -105,11 +105,13 @@ export class OrientacoesService {
 		if (!Number.isInteger(id)) return false; // rota herdada sem :id
 		const orientacao = await this.orientacoesRepository.obterOrientacaoPorId(id);
 		if (!orientacao) return false;
-		return this.sequelize.transaction(async (transaction) => {
+		const removida = await this.sequelize.transaction(async (transaction) => {
 			if (orientacao.orientador) {
 				await this.orientacoesRepository.recusarConviteDaOrientacaoRemovida(orientacao.id_tcc, orientacao.codigo_docente, transaction);
 			}
 			return this.orientacoesRepository.deletarOrientacao(id, transaction);
 		});
+		if (removida) await this.avisos.orientacaoRemovida(orientacao.id_tcc, orientacao.codigo_docente, Boolean(orientacao.orientador));
+		return removida;
 	}
 }
