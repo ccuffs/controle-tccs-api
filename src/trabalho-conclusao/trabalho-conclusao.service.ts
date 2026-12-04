@@ -1,6 +1,8 @@
 import { HttpException, Injectable } from "@nestjs/common";
+import { calcularMarcosTcc, type ConvitePendencia, type DefesaPendencia } from "../common/pendencias-tcc";
 import { TrabalhoConclusaoEntity } from "../database/entities";
 import { OfertasTccService } from "../ofertas-tcc/ofertas-tcc.service";
+import { PrazosTccService } from "../ofertas-tcc/prazos-tcc.service";
 import { PermissoesService } from "../permissoes/permissoes.service";
 import { AtualizarTrabalhoConclusaoDto } from "./dto/atualizar-trabalho-conclusao.dto";
 import { CriarTrabalhoConclusaoDto } from "./dto/criar-trabalho-conclusao.dto";
@@ -12,6 +14,7 @@ export class TrabalhoConclusaoService {
 		private readonly trabalhoConclusaoRepository: TrabalhoConclusaoRepository,
 		private readonly ofertasTccService: OfertasTccService,
 		private readonly permissoesService: PermissoesService,
+		private readonly prazosTccService: PrazosTccService,
 	) {}
 
 	obterTodosTrabalhosConclusao(filtros: FiltrosTrabalhoConclusao): Promise<TrabalhoConclusaoEntity[]> {
@@ -20,6 +23,35 @@ export class TrabalhoConclusaoService {
 
 	obterTrabalhoConclusaoPorId(id: number): Promise<TrabalhoConclusaoEntity | null> {
 		return this.trabalhoConclusaoRepository.obterTrabalhoConclusaoPorId(id);
+	}
+
+	/**
+	 * Prazos da jornada do TCC: cada marco da fase com prazo, cumprimento (pela evidência) e atraso,
+	 * pela mesma regra do acompanhamento e do dashboard (calcularMarcosTcc). Recebe o TCC de
+	 * obterTrabalhoConclusaoPorId, que já traz orientações, convites e defesas.
+	 */
+	async prazosDoTcc(trabalho: TrabalhoConclusaoEntity) {
+		const t = trabalho.toJSON() as TrabalhoConclusaoEntity & {
+			orientacoes?: { orientador: boolean }[];
+			convites?: ConvitePendencia[];
+			defesas?: DefesaPendencia[];
+		};
+		const fase = Number(t.fase);
+		const prazos = await this.prazosTccService.contexto([t]);
+		return calcularMarcosTcc({
+			fase,
+			etapa: t.etapa === null || t.etapa === undefined ? 0 : Number(t.etapa),
+			temOrientador: (t.orientacoes || []).some((o) => o.orientador),
+			convites: t.convites || [],
+			defesas: t.defesas || [],
+			tema: t.tema ?? null,
+			titulo: t.titulo ?? null,
+			resumo: t.resumo ?? null,
+			aprovado: fase === 2 ? Boolean(t.aprovado_tcc) : Boolean(t.aprovado_projeto),
+			prazos: prazos.prazosDe(t),
+			periodoAtual: prazos.periodoAtual(t),
+			hoje: prazos.hoje,
+		});
 	}
 
 	buscarPorDiscente(matricula: string): Promise<TrabalhoConclusaoEntity | null> {

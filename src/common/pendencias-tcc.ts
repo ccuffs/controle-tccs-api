@@ -83,7 +83,7 @@ export interface PrazoTcc {
 	data_limite: string;
 }
 
-interface DadosAtraso extends DadosPendencia {
+export interface DadosAtraso extends DadosPendencia {
 	tema: string | null;
 	titulo: string | null;
 	resumo: string | null;
@@ -121,22 +121,48 @@ export function marcoCumprido(marco: string, d: DadosAtraso): boolean {
 	}
 }
 
+/** Situação de um marco da fase do TCC (jornada do discente: GET /trabalho-conclusao/:id/prazos). */
+export interface MarcoTcc {
+	marco: string;
+	rotulo: string;
+	/** Prazo cadastrado na oferta (AAAA-MM-DD); null sem prazo ou fora do período atual. */
+	data_limite: string | null;
+	/** Cumprido pela evidência (marcoCumprido) ou pela aprovação da fase. */
+	cumprido: boolean;
+	/** Prazo vencido sem o marco cumprido (só no período atual, antes da aprovação). */
+	atrasado: boolean;
+}
+
+/**
+ * Todos os marcos da fase, com prazo, cumprimento e atraso, e o próximo prazo ainda em aberto.
+ * É a mesma regra do acompanhamento e do dashboard (calcularAtrasosTcc deriva daqui).
+ */
+export function calcularMarcosTcc(d: DadosAtraso): { marcos: MarcoTcc[]; proximo_prazo: PrazoTcc | null } {
+	const porMarco = new Map(d.prazos.map((p) => [p.marco, p.data_limite]));
+	const marcos = marcosDaFase(d.fase).map((m): MarcoTcc => {
+		const data = porMarco.get(m.marco) ?? null;
+		const cumprido = d.aprovado || marcoCumprido(m.marco, d);
+		const atrasado = Boolean(d.periodoAtual && !d.aprovado && data && d.hoje > data && !cumprido);
+		return { marco: m.marco, rotulo: m.rotulo, data_limite: data, cumprido, atrasado };
+	});
+	const futuros = d.periodoAtual
+		? marcos
+				.filter((m): m is MarcoTcc & { data_limite: string } => Boolean(m.data_limite && !m.cumprido && !m.atrasado))
+				.map(({ marco, rotulo, data_limite }) => ({ marco, rotulo, data_limite }))
+				.sort((a, b) => a.data_limite.localeCompare(b.data_limite))
+		: [];
+	return { marcos, proximo_prazo: futuros[0] ?? null };
+}
+
 /**
  * Etapas atrasadas (prazo vencido e marco não cumprido) e o próximo prazo ainda em aberto.
  * Só para TCCs do período atual que ainda não foram aprovados. Nada é bloqueado por isso.
  */
 export function calcularAtrasosTcc(d: DadosAtraso): { atrasos: PrazoTcc[]; proximo_prazo: PrazoTcc | null } {
 	if (!d.periodoAtual || d.aprovado || d.prazos.length === 0) return { atrasos: [], proximo_prazo: null };
-	const porMarco = new Map(d.prazos.map((p) => [p.marco, p.data_limite]));
-	const atrasos: PrazoTcc[] = [];
-	const futuros: PrazoTcc[] = [];
-	for (const m of marcosDaFase(d.fase)) {
-		const data = porMarco.get(m.marco);
-		if (!data || marcoCumprido(m.marco, d)) continue;
-		const item = { marco: m.marco, rotulo: m.rotulo, data_limite: data };
-		if (d.hoje > data) atrasos.push(item);
-		else futuros.push(item);
-	}
-	futuros.sort((a, b) => a.data_limite.localeCompare(b.data_limite));
-	return { atrasos, proximo_prazo: futuros[0] ?? null };
+	const { marcos, proximo_prazo } = calcularMarcosTcc(d);
+	const atrasos = marcos
+		.filter((m): m is MarcoTcc & { data_limite: string } => m.atrasado && Boolean(m.data_limite))
+		.map(({ marco, rotulo, data_limite }) => ({ marco, rotulo, data_limite }));
+	return { atrasos, proximo_prazo };
 }

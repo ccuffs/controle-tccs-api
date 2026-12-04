@@ -126,20 +126,40 @@ export class TrabalhoConclusaoController {
 	@EscopoCurso({ tcc: ["params.id"] })
 	@RequerPermissao(Permissoes.TRABALHO_CONCLUSAO.VISUALIZAR, Permissoes.TRABALHO_CONCLUSAO.VISUALIZAR_TODOS)
 	async retornaTrabalhoConlusaoPorId(@Param("id") id: string, @UsuarioAtual() usuario: UsuarioEntity) {
-		const trabalho = await this.trabalhoConclusaoService.obterTrabalhoConclusaoPorId(Number(id));
+		const trabalho = await this.buscarTccComAcesso(Number(id), usuario);
+		return { trabalho };
+	}
+
+	/**
+	 * Prazos da jornada (Meu TCC e "Ver jornada"): marcos da fase com prazo, cumprimento e atraso,
+	 * pela mesma regra do acompanhamento e do dashboard. Mesmo acesso de GET /trabalho-conclusao/:id.
+	 */
+	@Get(":id/prazos")
+	@EscopoCurso({ tcc: ["params.id"] })
+	@RequerPermissao(Permissoes.TRABALHO_CONCLUSAO.VISUALIZAR, Permissoes.TRABALHO_CONCLUSAO.VISUALIZAR_TODOS)
+	async prazosDoTcc(@Param("id") id: string, @UsuarioAtual() usuario: UsuarioEntity) {
+		const trabalho = await this.buscarTccComAcesso(Number(id), usuario);
+		return this.trabalhoConclusaoService.prazosDoTcc(trabalho);
+	}
+
+	/**
+	 * TCC por id, com 404 se não existir e 403 sem acesso. Equipe: coordenação só nos próprios cursos
+	 * (administrador em todos), orientador/coorientadores do TCC e, só para leitura, os membros da
+	 * banca (veem o parecer na avaliação). Fora da equipe, só o próprio discente.
+	 */
+	private async buscarTccComAcesso(id: number, usuario: UsuarioEntity) {
+		const trabalho = await this.trabalhoConclusaoService.obterTrabalhoConclusaoPorId(id);
 
 		if (!trabalho) {
 			throw new HttpException({ message: "Trabalho de conclusão não encontrado" }, 404);
 		}
 
-		// Equipe: coordenação só nos próprios cursos (administrador em todos), orientador/coorientadores do
-		// TCC e, só para leitura, os membros da banca (veem o parecer na avaliação).
 		const liberado =
 			(await this.permissoesService.podeVerTccDaEquipe(
 				usuario.id as string,
-				Number(id),
+				id,
 				Permissoes.TRABALHO_CONCLUSAO.VISUALIZAR_TODOS,
-			)) || (await this.permissoesService.docenteNaBancaDoTcc(usuario.id as string, Number(id)));
+			)) || (await this.permissoesService.docenteNaBancaDoTcc(usuario.id as string, id));
 
 		if (!liberado) {
 			const minhaMatricula = await this.exigirMatricula(usuario.id as string);
@@ -148,7 +168,7 @@ export class TrabalhoConclusaoController {
 			}
 		}
 
-		return { trabalho };
+		return trabalho;
 	}
 
 	/**
