@@ -35,6 +35,9 @@ import { DefesasService } from "./defesas.service";
 import { FiltrosDefesas } from "./defesas.repository";
 import { EscopoCurso } from "../common/escopo-curso/escopo-curso";
 
+/** Junta os avisos (sem bloqueio) devolvidos ao agendar; undefined quando não há nenhum. */
+const juntarAvisos = (...avisos: (string | undefined)[]) => avisos.filter(Boolean).join(" ") || undefined;
+
 /** Porta de src/resources/defesa-resource.js + src/services/defesa-service.js. */
 @Controller("defesas")
 @UseGuards(JwtAuthGuard, PermissoesGuard)
@@ -134,15 +137,22 @@ export class DefesasController {
 		// Fora da coordenação (o grupo restante é o estudante, mesmo que tenha outro grupo junto): só o
 		// próprio TCC, com o orientador do TCC e os dois avaliadores que aceitaram o convite de banca
 		// da fase. Sem isso, o discente poria qualquer docente na banca e apagaria a disponibilidade dele.
-		if (!(await this.permissoesService.ehCoordenacaoOuAdmin(usuario.id as string))) {
+		const coordenacao = await this.permissoesService.ehCoordenacaoOuAdmin(usuario.id as string);
+		if (!coordenacao) {
 			if (!Number.isInteger(Number(dados.id_tcc))) {
 				throw new HttpException({ message: "Parâmetros inválidos" }, 400);
 			}
 			await this.exigirPropriedadeTcc(Number(dados.id_tcc), usuario.id as string);
 			await this.exigirBancaDoDiscente(dados);
 		}
+		// Data passada: 400 fora da coordenação, aviso para a coordenação (antes de gravar).
+		const avisoPassado =
+			dados.data && dados.hora
+				? this.defesasService.verificarDataPassada(`${String(dados.data).slice(0, 10)}T${String(dados.hora).slice(0, 5)}`, coordenacao)
+				: undefined;
 		const resultado = await this.defesasService.agendarDefesa(dados);
-		const aviso = await this.defesasService.verificarJanela(Number(dados.id_tcc), Number(dados.fase), String(dados.data).slice(0, 10));
+		const avisoJanela = await this.defesasService.verificarJanela(Number(dados.id_tcc), Number(dados.fase), String(dados.data).slice(0, 10));
+		const aviso = juntarAvisos(avisoPassado, avisoJanela);
 		return {
 			message: "Defesa agendada com sucesso",
 			horarioAnteriorRemovido: resultado.horarioAnteriorRemovido,
@@ -171,25 +181,31 @@ export class DefesasController {
 	@RequerPermissao(Permissoes.TRABALHO_CONCLUSAO.CRIAR, Permissoes.TRABALHO_CONCLUSAO.EDITAR)
 	async gerenciarBancaDefesa(@Body() dados: GerenciarBancaDto, @UsuarioAtual() usuario: UsuarioEntity) {
 		// Fora da coordenação, só o orientador do TCC agenda ou altera a banca, a data e o local.
-		if (!(await this.permissoesService.ehCoordenacaoOuAdmin(usuario.id as string))) {
+		const coordenacao = await this.permissoesService.ehCoordenacaoOuAdmin(usuario.id as string);
+		if (!coordenacao) {
 			if (!(await this.permissoesService.orientadorPrincipalDoTcc(usuario.id as string, Number(dados.id_tcc)))) {
 				throw new HttpException({ message: "Permissão negada: só o orientador do TCC ou a coordenação podem alterar a banca" }, 403);
 			}
 		}
-		// Aviso de data fora do período de defesas só quando a data muda (não ao cancelar nem ao
-		// mexer só na banca de uma defesa já marcada).
-		const novaData = dados.data_hora_defesa ? String(dados.data_hora_defesa).slice(0, 10) : null;
-		const dataAnterior = novaData
+		// Data passada e data fora do período de defesas só são verificadas quando a data (ou a hora,
+		// no caso da data passada) muda: não ao cancelar nem ao mexer só na banca ou no local de uma
+		// defesa já marcada. "AAAA-MM-DDTHH:MM", hora de parede gravada como UTC.
+		const novaDataHora = dados.data_hora_defesa ? String(dados.data_hora_defesa).slice(0, 16) : null;
+		const dataHoraAnterior = novaDataHora
 			? (await this.defesasService.obterDefesasPorTcc(Number(dados.id_tcc)))
 					.find((d) => Number(d.fase) === Number(dados.fase) && d.data_defesa)
 					?.data_defesa?.toISOString()
-					.slice(0, 10)
+					.slice(0, 16)
 			: undefined;
-		const resultado = await this.defesasService.gerenciarBancaDefesa(dados);
-		const aviso =
-			novaData && novaData !== dataAnterior
+		const avisoPassado =
+			novaDataHora && novaDataHora !== dataHoraAnterior ? this.defesasService.verificarDataPassada(novaDataHora, coordenacao) : undefined;
+		const resultado = await this.defesasService.gerenciarBancaDefesa(dados, coordenacao ? "coordenacao" : "orientador");
+		const novaData = novaDataHora?.slice(0, 10);
+		const avisoJanela =
+			novaData && novaData !== dataHoraAnterior?.slice(0, 10)
 				? await this.defesasService.verificarJanela(Number(dados.id_tcc), Number(dados.fase), novaData)
 				: undefined;
+		const aviso = juntarAvisos(avisoPassado, avisoJanela);
 		return {
 			message: "Banca de defesa gerenciada com sucesso",
 			membros_adicionados: resultado.membros_adicionados,

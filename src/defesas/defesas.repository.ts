@@ -49,7 +49,14 @@ export interface DadosGerenciarBanca {
 	alteracoes?: { membro_antigo: string; membro_novo: string }[];
 	/** Local da defesa; undefined = não altera. */
 	local?: string | null;
+	/** Quem grava: entra na mensagem dos convites de banca criados ou trocados aqui. */
+	autor: AutorBanca;
 }
+
+/** Quem agenda ou altera a banca pelo `gerenciar-banca`. */
+export type AutorBanca = "coordenacao" | "orientador";
+
+const informadoPor = (autor: AutorBanca) => (autor === "orientador" ? "pelo orientador" : "pela coordenação");
 
 const includeTccECurso = [
 	{
@@ -369,10 +376,11 @@ export class DefesasRepository {
 				orientador_codigo,
 				data_hora_defesa,
 				alteracoes = [],
+				autor,
 			} = dados;
 
 			const dataAtual = new Date().toISOString();
-			const mensagemPadrao = "Informado pelo professor do CCR";
+			const mensagemPadrao = `Informado ${informadoPor(autor)}`;
 
 			for (const membroExistente of membros_existentes) {
 				if (!membros_novos.includes(membroExistente)) {
@@ -441,7 +449,7 @@ export class DefesasRepository {
 							transaction: t,
 						});
 
-						const mensagemAlteracao = `Alteração de banca informada pelo professor do CCR de ${membro_antigo} para ${membro_novo}`;
+						const mensagemAlteracao = `Alteração de banca informada ${informadoPor(autor)} de ${membro_antigo} para ${membro_novo}`;
 
 						// O laço de membros novos pode já ter criado o convite do novo membro: atualiza em vez de duplicar.
 						await this.garantirConviteBancaAceito(id_tcc, membro_novo, Number(fase), mensagemAlteracao, dataAtual, t);

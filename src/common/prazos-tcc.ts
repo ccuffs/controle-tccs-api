@@ -45,3 +45,26 @@ export function rotuloMarco(fase: number, marco: string): string {
 export function hojeIso(agora = new Date()): string {
 	return new Intl.DateTimeFormat("en-CA", { timeZone: "America/Sao_Paulo" }).format(agora);
 }
+
+/**
+ * Agora como hora de parede de Chapecó, "AAAA-MM-DDTHH:MM". Os horários de defesa e de
+ * disponibilidade são gravados como hora de parede em UTC ("15:00" → 15:00Z): compare o texto
+ * `data_defesa.toISOString().slice(0, 16)` (ou `${data}T${hora}`) com este valor.
+ * Espelho no front: src/utils/prazos.ts.
+ */
+export function agoraParede(agora = new Date()): string {
+	const partes = Object.fromEntries(
+		new Intl.DateTimeFormat("en-CA", {
+			timeZone: "America/Sao_Paulo",
+			year: "numeric",
+			month: "2-digit",
+			day: "2-digit",
+			hour: "2-digit",
+			minute: "2-digit",
+			hourCycle: "h23",
+		})
+			.formatToParts(agora)
+			.map((p) => [p.type, p.value]),
+	);
+	return `${partes.year}-${partes.month}-${partes.day}T${partes.hour}:${partes.minute}`;
+}

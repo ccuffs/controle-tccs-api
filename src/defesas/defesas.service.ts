@@ -6,13 +6,14 @@ import { DatasDefesaRepository } from "../datas-defesa/datas-defesa.repository";
 import { DefesaEntity, OrientacaoEntity, TrabalhoConclusaoEntity } from "../database/entities";
 import { DocentesRepository } from "../docentes/docentes.repository";
 import { escaparHtml } from "../common/escapar-html";
+import { agoraParede } from "../common/prazos-tcc";
 import { AvisosTccService } from "../notificacoes/avisos-tcc.service";
 import { AdicionarMembroExternoDto } from "./dto/membro-externo.dto";
 import { AgendarDefesaDto } from "./dto/agendar-defesa.dto";
 import { AtualizarDefesaDto } from "./dto/atualizar-defesa.dto";
 import { CriarDefesaDto } from "./dto/criar-defesa.dto";
 import { GerenciarBancaDto } from "./dto/gerenciar-banca.dto";
-import { DefesasRepository, FiltrosDefesas, HorariosAdjacentes } from "./defesas.repository";
+import { AutorBanca, DefesasRepository, FiltrosDefesas, HorariosAdjacentes } from "./defesas.repository";
 
 /** Porta dos horários auxiliares de src/services/defesa-service.js. Grade de horários
  * das bancas vai de 13:30 a 21:30 em intervalos de 30 minutos. */
@@ -134,6 +135,22 @@ export class DefesasService {
 		return undefined;
 	}
 
+	/**
+	 * Data e hora de defesa que já passaram (`alvo` = "AAAA-MM-DDTHH:MM", hora de parede de Chapecó,
+	 * comparada com `agoraParede()`). Discente e orientador recebem 400; a coordenação pode registrar
+	 * uma defesa retroativa e recebe só o aviso. Chame antes de gravar.
+	 */
+	verificarDataPassada(alvo: string, coordenacao: boolean): string | undefined {
+		if (alvo.slice(0, 16) >= agoraParede()) return undefined;
+		if (!coordenacao) {
+			throw new HttpException(
+				{ message: "Não é possível agendar em data e horário que já passaram. Escolha um horário a partir de agora." },
+				400,
+			);
+		}
+		return "A data escolhida já passou; a defesa foi registrada como retroativa.";
+	}
+
 	obterTodasDefesas(filtros: FiltrosDefesas): Promise<DefesaEntity[]> {
 		return this.defesasRepository.obterTodasDefesas(filtros);
 	}
@@ -196,7 +213,7 @@ export class DefesasService {
 		return resultado;
 	}
 
-	async gerenciarBancaDefesa(dados: GerenciarBancaDto) {
+	async gerenciarBancaDefesa(dados: GerenciarBancaDto, autor: AutorBanca) {
 		if (!dados.id_tcc || !dados.fase || !Array.isArray(dados.membros_novos) || !Array.isArray(dados.membros_existentes)) {
 			throw new HttpException({ message: "Parâmetros inválidos" }, 400);
 		}
@@ -213,6 +230,7 @@ export class DefesasService {
 			data_hora_defesa: dados.data_hora_defesa,
 			alteracoes: dados.alteracoes,
 			local: dados.local === undefined ? undefined : dados.local?.trim() || null,
+			autor,
 		});
 		await this.avisos.defesaAlterada(dados.id_tcc, fase, antes, await this.avisos.situacaoDefesa(dados.id_tcc, fase));
 		return resultado;
