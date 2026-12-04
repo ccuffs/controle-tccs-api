@@ -1053,7 +1053,12 @@ export class DashboardService {
 		if (fase) tccWhere.fase = parseInt(fase, 10);
 		if (id_curso) tccWhere.id_curso = parseInt(id_curso, 10);
 
-		const conviteIncludeTcc = [{ model: TrabalhoConclusaoEntity, required: true, attributes: [], where: tccWhere }];
+		// Membros externos ficam fora da cobrança de disponibilidade (D2-05): a lista, o KPI, o Requer
+		// atenção e o lembrete saem todos daqui.
+		const conviteIncludeTcc = [
+			{ model: TrabalhoConclusaoEntity, required: true, attributes: [], where: tccWhere },
+			{ model: DocenteEntity, as: "docente", required: true, attributes: [], where: { externo: { [Op.not]: true } } }, // a coluna aceita nulo
+		];
 
 		const docentesComConvite = await this.dashboardRepository.buscarCodigosDocentesComConviteBanca(
 			{ orientacao: false },
