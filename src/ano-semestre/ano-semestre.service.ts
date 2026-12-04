@@ -16,8 +16,9 @@ export class AnoSemestreService {
 		return this.anoSemestreRepository.obterTodosAnoSemestres();
 	}
 
-	periodoExiste(ano: number, semestre: number): Promise<boolean> {
-		return this.anoSemestreRepository.buscarPorChave(ano, semestre).then((p) => p !== null);
+	/** Período letivo pela chave (null se não cadastrado). `inicio`/`fim` vêm como "AAAA-MM-DD". */
+	buscarPeriodo(ano: number, semestre: number): Promise<AnoSemestreEntity | null> {
+		return this.anoSemestreRepository.buscarPorChave(ano, semestre);
 	}
 
 	/** Cria o período letivo: não pode existir, o início vem antes do fim e não cruza outro período. */

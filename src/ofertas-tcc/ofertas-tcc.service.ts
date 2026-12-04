@@ -1,12 +1,17 @@
 import { HttpException, Injectable } from "@nestjs/common";
 import { AnoSemestreService } from "../ano-semestre/ano-semestre.service";
 import { ForeignKeyConstraintError } from "sequelize";
-import { marcosDaFase } from "../common/prazos-tcc";
+import { hojeIso, marcosDaFase } from "../common/prazos-tcc";
 import { OfertaTccEntity, PrazoEtapaTccEntity } from "../database/entities";
 import { CriarOfertaTccDto } from "./dto/criar-oferta-tcc.dto";
 import { PrazoMarcoDto } from "./dto/salvar-prazos.dto";
 import { OfertaTccChave, OfertasTccRepository } from "./ofertas-tcc.repository";
 import { FiltrosPrazos, PrazosEtapaRepository } from "./prazos-etapa.repository";
+
+/** "1 TCC vinculado" / "49 TCCs vinculados". */
+function plural(n: number, singular: string, plural: string): string {
+	return `${n} ${n === 1 ? singular : plural}`;
+}
 
 export interface FiltrosOfertaTcc {
 	ano?: string;
@@ -55,8 +60,16 @@ export class OfertasTccService {
 		if (dados.fase !== 1 && dados.fase !== 2) {
 			throw new HttpException({ message: "Dados inválidos: fase." }, 400);
 		}
-		if (!(await this.anoSemestreService.periodoExiste(dados.ano, dados.semestre))) {
+		const periodo = await this.anoSemestreService.buscarPeriodo(dados.ano, dados.semestre);
+		if (!periodo) {
 			throw new HttpException({ message: `O período ${dados.ano}/${dados.semestre} não está cadastrado.` }, 400);
+		}
+		// Período encerrado não recebe oferta nova (coordenação e administrador).
+		if (String(periodo.fim).slice(0, 10) < hojeIso()) {
+			throw new HttpException(
+				{ message: `O período ${dados.ano}/${dados.semestre} já terminou; não é possível abrir oferta.` },
+				400,
+			);
 		}
 
 		try {
@@ -80,7 +93,7 @@ export class OfertasTccService {
 		if (trabalhosVinculados > 0) {
 			throw new HttpException(
 				{
-					message: `Não é possível deletar esta oferta pois existem ${trabalhosVinculados} trabalho(s) de conclusão vinculado(s)`,
+					message: `Não é possível fechar a oferta: há ${plural(trabalhosVinculados, "TCC vinculado", "TCCs vinculados")}.`,
 				},
 				400,
 			);
@@ -89,13 +102,13 @@ export class OfertasTccService {
 		const { docentes, disponibilidades } = await this.ofertasTccRepository.contarOutrosVinculos(chave);
 		if (docentes > 0 || disponibilidades > 0) {
 			const partes = [
-				docentes > 0 ? `${docentes} docente(s) ofertado(s)` : "",
-				disponibilidades > 0 ? `${disponibilidades} disponibilidade(s) de banca` : "",
+				docentes > 0 ? plural(docentes, "docente ofertado", "docentes ofertados") : "",
+				disponibilidades > 0 ? plural(disponibilidades, "disponibilidade de banca", "disponibilidades de banca") : "",
 			].filter(Boolean);
-			throw new HttpException(
-				{ message: `Não é possível deletar esta oferta pois existem ${partes.join(" e ")} vinculado(s)` },
-				400,
-			);
+			// Só disponibilidades: o particípio concorda com elas; com docentes (ou os dois), masculino.
+			const vinculado =
+				docentes > 0 ? (docentes + disponibilidades > 1 ? "vinculados" : "vinculado") : disponibilidades > 1 ? "vinculadas" : "vinculada";
+			throw new HttpException({ message: `Não é possível fechar a oferta: há ${partes.join(" e ")} ${vinculado}.` }, 400);
 		}
 
 		const deleted = await this.ofertasTccRepository.deletarOfertaTcc(chave);

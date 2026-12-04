@@ -50,6 +50,11 @@ export class DashboardRepository {
 		return this.trabalhoConclusaoModel.count({ where });
 	}
 
+	/** Discentes distintos (matrículas) com TCC na oferta: quem cursa TCC I e II no mesmo período conta uma vez. */
+	contarDiscentesNaOferta(where: WhereOptions): Promise<number> {
+		return this.trabalhoConclusaoModel.count({ where, distinct: true, col: "matricula" });
+	}
+
 	contarTccsComOrientador(where: WhereOptions, include: Includeable[]): Promise<number> {
 		return this.trabalhoConclusaoModel.count({ where, include, distinct: true });
 	}

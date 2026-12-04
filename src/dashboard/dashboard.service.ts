@@ -10,6 +10,7 @@ import {
 	type ConvitePendencia,
 	type DefesaPendencia,
 } from "../common/pendencias-tcc";
+import { hojeIso } from "../common/prazos-tcc";
 import { PrazosTccService } from "../ofertas-tcc/prazos-tcc.service";
 import { DicenteEntity, DocenteEntity, OrientacaoEntity, TrabalhoConclusaoEntity } from "../database/entities";
 import { DashboardRepository } from "./dashboard.repository";
@@ -59,8 +60,14 @@ export class DashboardService {
 		// Comparação com o período letivo anterior (mesmo curso e fase), usada nos KPIs
 		// "+N neste período" e "+X p.p." da Visão geral.
 		const anterior = await this.dashboardRepository.buscarPeriodoAnterior(anoAlvo, semestreAlvo);
-		let periodoAnterior: { ano: number; semestre: number; total: number; comOrientador: number; percentual: number } | null =
-			null;
+		let periodoAnterior: {
+			ano: number;
+			semestre: number;
+			total: number;
+			discentes: number;
+			comOrientador: number;
+			percentual: number;
+		} | null = null;
 		if (anterior) {
 			const anoAnt = Number(anterior.ano);
 			const semestreAnt = Number(anterior.semestre);
@@ -73,11 +80,14 @@ export class DashboardService {
 			semestre: semestreAlvo,
 			fase: fase ? parseInt(fase, 10) : undefined,
 			id_curso: id_curso ? parseInt(id_curso, 10) : undefined,
+			// total, comOrientador e percentual contam TCCs; discentes conta matrículas distintas.
 			total: atual.total,
+			discentes: atual.discentes,
 			comOrientador: atual.comOrientador,
 			percentual: atual.percentual,
 			periodo_anterior: periodoAnterior,
 			variacao_total: periodoAnterior ? atual.total - periodoAnterior.total : null,
+			variacao_discentes: periodoAnterior ? atual.discentes - periodoAnterior.discentes : null,
 			variacao_percentual: periodoAnterior
 				? Math.round((atual.percentual - periodoAnterior.percentual) * 10) / 10
 				: null,
@@ -86,11 +96,12 @@ export class DashboardService {
 
 	private async contarComOrientador(tccWhere: Record<string, number>) {
 		const total = await this.dashboardRepository.contarTccsNaOferta(tccWhere);
+		const discentes = await this.dashboardRepository.contarDiscentesNaOferta(tccWhere);
 		const comOrientador = await this.dashboardRepository.contarTccsComOrientador(tccWhere, [
 			{ model: OrientacaoEntity, required: true, where: { orientador: true } },
 		]);
 		const percentual = total > 0 ? Math.round((comOrientador / total) * 1000) / 10 : 0;
-		return { total, comOrientador, percentual };
+		return { total, discentes, comOrientador, percentual };
 	}
 
 	async calcularTccPorEtapa(filtros: FiltrosDashboardDto) {
@@ -145,35 +156,29 @@ export class DashboardService {
 		};
 	}
 
+	/**
+	 * Convites dos TCCs do período (mesmo critério dos KPIs de convites), agrupados pelo mês de
+	 * envio no fuso de Chapecó. O eixo vai do mês do início do período (ou do primeiro convite, se
+	 * anterior: há convites enviados antes do início) até o mês do fim, com zeros nos meses vazios.
+	 */
 	async calcularConvitesPorPeriodo(filtros: FiltrosDashboardDto) {
-		const meses = filtros.meses ? parseInt(filtros.meses, 10) : undefined;
-		if (meses !== undefined && meses > 0) return this.calcularConvitesPorMes(filtros, Math.min(meses, 36));
-
 		const { id_curso, fase, codigo_docente } = filtros;
 		const { ano: anoAlvo, semestre: semestreAlvo } = await this.resolverOfertaAlvo(filtros.ano, filtros.semestre);
-
-		const periodo = await this.dashboardRepository.buscarPeriodoSemestre(anoAlvo, semestreAlvo);
-
-		if (!periodo) {
-			return {
-				ano: anoAlvo,
-				semestre: semestreAlvo,
-				fase: fase ? parseInt(fase, 10) : undefined,
-				id_curso: id_curso ? parseInt(id_curso, 10) : undefined,
-				inicio: null,
-				fim: null,
-				pontos: [],
-			};
-		}
-
-		const inicioPeriodo = new Date(periodo.inicio as string);
-		const fimPeriodo = new Date(periodo.fim as string);
-
-		const where: Record<string, unknown> = {
-			data_envio: { [Op.between]: [inicioPeriodo, fimPeriodo] },
-			...(codigo_docente ? { codigo_docente: String(codigo_docente) } : {}),
+		const base = {
+			ano: anoAlvo,
+			semestre: semestreAlvo,
+			fase: fase ? parseInt(fase, 10) : undefined,
+			id_curso: id_curso ? parseInt(id_curso, 10) : undefined,
+			codigo_docente: codigo_docente ? String(codigo_docente) : undefined,
 		};
 
+		const periodo = await this.dashboardRepository.buscarPeriodoSemestre(anoAlvo, semestreAlvo);
+		if (!periodo) return { ...base, inicio: null, fim: null, pontos: [] };
+
+		const inicio = String(periodo.inicio).slice(0, 10);
+		const fim = String(periodo.fim).slice(0, 10);
+
+		const where: Record<string, unknown> = codigo_docente ? { codigo_docente: String(codigo_docente) } : {};
 		const include = [
 			{
 				model: TrabalhoConclusaoEntity,
@@ -187,87 +192,31 @@ export class DashboardService {
 				},
 			},
 		];
-
 		const convites = await this.dashboardRepository.buscarConvitesPorPeriodo(where, include);
 
-		const pontosMap = new Map<string, { data: string; orientacao: number; banca: number }>();
-		for (
-			const d = new Date(inicioPeriodo.getFullYear(), inicioPeriodo.getMonth(), inicioPeriodo.getDate());
-			d <= fimPeriodo;
-			d.setDate(d.getDate() + 1)
-		) {
-			const chave = d.toISOString().slice(0, 10);
-			pontosMap.set(chave, { data: chave, orientacao: 0, banca: 0 });
+		const porMes = new Map<string, { orientacao: number; banca: number }>();
+		for (const c of convites) {
+			const mes = hojeIso(new Date(c.data_envio as string)).slice(0, 7);
+			const ponto = porMes.get(mes) ?? { orientacao: 0, banca: 0 };
+			if (c.orientacao) ponto.orientacao += 1;
+			else ponto.banca += 1;
+			porMes.set(mes, ponto);
 		}
 
-		for (const c of convites) {
-			const data = new Date(c.data_envio as string);
-			const chave = data.toISOString().slice(0, 10);
-			const existente = pontosMap.get(chave);
-			if (existente) {
-				if (c.orientacao) existente.orientacao += 1;
-				else existente.banca += 1;
+		const primeiro = [inicio.slice(0, 7), ...porMes.keys()].sort()[0];
+		const ultimo = fim.slice(0, 7);
+		const pontos: { mes: string; orientacao: number; banca: number }[] = [];
+		let [a, m] = primeiro.split("-").map(Number);
+		for (let mes = primeiro; mes <= ultimo; mes = `${a}-${String(m).padStart(2, "0")}`) {
+			pontos.push({ mes, ...(porMes.get(mes) ?? { orientacao: 0, banca: 0 }) });
+			m += 1;
+			if (m > 12) {
+				m = 1;
+				a += 1;
 			}
 		}
 
-		return {
-			ano: anoAlvo,
-			semestre: semestreAlvo,
-			fase: fase ? parseInt(fase, 10) : undefined,
-			id_curso: id_curso ? parseInt(id_curso, 10) : undefined,
-			codigo_docente: codigo_docente ? String(codigo_docente) : undefined,
-			inicio: inicioPeriodo,
-			fim: fimPeriodo,
-			pontos: Array.from(pontosMap.values()),
-		};
-	}
-
-	/** Convites enviados nos últimos `meses` meses (incluindo o atual), agrupados por mês. */
-	private async calcularConvitesPorMes(filtros: FiltrosDashboardDto, meses: number) {
-		const { id_curso, fase, codigo_docente } = filtros;
-		const agora = new Date();
-		const inicio = new Date(agora.getFullYear(), agora.getMonth() - (meses - 1), 1);
-
-		const where: Record<string, unknown> = {
-			data_envio: { [Op.gte]: inicio, [Op.lte]: agora },
-			...(codigo_docente ? { codigo_docente: String(codigo_docente) } : {}),
-		};
-		const include = [
-			{
-				model: TrabalhoConclusaoEntity,
-				required: true,
-				attributes: [],
-				where: {
-					...(fase ? { fase: parseInt(fase, 10) } : {}),
-					...(id_curso ? { id_curso: parseInt(id_curso, 10) } : {}),
-				},
-			},
-		];
-
-		const convites = await this.dashboardRepository.buscarConvitesPorPeriodo(where, include);
-
-		const chaveMes = (d: Date) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}`;
-		const pontosMap = new Map<string, { mes: string; orientacao: number; banca: number }>();
-		for (let i = 0; i < meses; i++) {
-			const d = new Date(inicio.getFullYear(), inicio.getMonth() + i, 1);
-			pontosMap.set(chaveMes(d), { mes: chaveMes(d), orientacao: 0, banca: 0 });
-		}
-		for (const c of convites) {
-			const ponto = pontosMap.get(chaveMes(new Date(c.data_envio as string)));
-			if (!ponto) continue;
-			if (c.orientacao) ponto.orientacao += 1;
-			else ponto.banca += 1;
-		}
-
-		return {
-			fase: fase ? parseInt(fase, 10) : undefined,
-			id_curso: id_curso ? parseInt(id_curso, 10) : undefined,
-			codigo_docente: codigo_docente ? String(codigo_docente) : undefined,
-			meses,
-			inicio,
-			fim: agora,
-			pontos: Array.from(pontosMap.values()),
-		};
+		return { ...base, inicio, fim, pontos };
 	}
 
 	private async calcularConvitesStatus(filtros: FiltrosDashboardDto, orientacao: boolean) {
