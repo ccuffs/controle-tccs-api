@@ -1,4 +1,4 @@
-import { IsBoolean, IsInt, IsOptional, IsString } from "class-validator";
+import { IsBoolean, IsInt, IsOptional, IsString, ValidateIf } from "class-validator";
 
 export class CriarConviteDto {
 	@IsInt()
@@ -25,4 +25,10 @@ export class CriarConviteDto {
 	@IsOptional()
 	@IsBoolean()
 	orientacao?: boolean;
+
+	/** Tema do catálogo escolhido pelo discente (só em convite de orientação); o docente confirma no aceite. */
+	@IsOptional()
+	@ValidateIf((o: CriarConviteDto) => o.id_tema_tcc !== null)
+	@IsInt()
+	id_tema_tcc?: number | null;
 }

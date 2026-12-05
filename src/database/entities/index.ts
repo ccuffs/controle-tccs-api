@@ -24,6 +24,8 @@ import { TrabalhoConclusaoEntity } from "./trabalho-conclusao.entity";
 import { UsuarioCursoEntity } from "./usuario-curso.entity";
 import { UsuarioGrupoEntity } from "./usuario-grupo.entity";
 import { UsuarioEntity } from "./usuario.entity";
+import { VagaAreaOfertaEntity } from "./vaga-area-oferta.entity";
+import { VagaTemaOfertaEntity } from "./vaga-tema-oferta.entity";
 
 export * from "./ano-semestre.entity";
 export * from "./area-tcc.entity";
@@ -51,6 +53,8 @@ export * from "./trabalho-conclusao.entity";
 export * from "./usuario-curso.entity";
 export * from "./usuario-grupo.entity";
 export * from "./usuario.entity";
+export * from "./vaga-area-oferta.entity";
+export * from "./vaga-tema-oferta.entity";
 
 /** Todas as entities, para registro em SequelizeModule.forRoot({ models: [...] }). */
 export const ENTITIES = [
@@ -80,4 +84,6 @@ export const ENTITIES = [
 	UsuarioCursoEntity,
 	UsuarioGrupoEntity,
 	UsuarioEntity,
+	VagaAreaOfertaEntity,
+	VagaTemaOfertaEntity,
 ];

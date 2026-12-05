@@ -1,6 +1,7 @@
 import { AllowNull, BelongsTo, Column, Default, Model, PrimaryKey, Table, DataType } from "sequelize-typescript";
 import type { NonAttribute } from "sequelize";
 import { DocenteEntity } from "./docente.entity";
+import { TemaTccEntity } from "./tema-tcc.entity";
 import { TrabalhoConclusaoEntity } from "./trabalho-conclusao.entity";
 
 @Table({
@@ -47,6 +48,10 @@ export class ConviteEntity extends Model {
 	@Column(DataType.BOOLEAN)
 	declare orientacao: boolean;
 
+	/** Tema sugerido pelo discente ao convidar; no aceite o docente confirma, troca ou tira (null). */
+	@Column({ type: DataType.INTEGER, allowNull: true })
+	declare id_tema_tcc: number | null;
+
 	/** Login de quem criou a linha (ou "db:<usuário>"); preenchido pelo trigger registrar_autor_alteracao. */
 	@Column({ type: DataType.STRING(100), allowNull: true })
 	declare createdBy: string | null;
@@ -60,4 +65,7 @@ export class ConviteEntity extends Model {
 
 	@BelongsTo(() => DocenteEntity, { foreignKey: "codigo_docente", targetKey: "codigo" })
 	declare docente?: NonAttribute<DocenteEntity>;
+
+	@BelongsTo(() => TemaTccEntity, { foreignKey: "id_tema_tcc", targetKey: "id", constraints: false })
+	declare temaTcc?: NonAttribute<TemaTccEntity>;
 }

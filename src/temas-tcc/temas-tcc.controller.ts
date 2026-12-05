@@ -20,6 +20,7 @@ import { JwtAuthGuard } from "../common/guards/jwt-auth.guard";
 import { PermissoesGuard } from "../common/guards/permissoes.guard";
 import { Permissoes } from "../permissoes/permissoes.enum";
 import { AtualizarTemaTccDto } from "./dto/atualizar-tema-tcc.dto";
+import { AtualizarVagasDto } from "./dto/atualizar-vagas.dto";
 import { CriarTemaTccDto } from "./dto/criar-tema-tcc.dto";
 import { periodoTemas, TemasTccService } from "./temas-tcc.service";
 import { EscopoCurso } from "../common/escopo-curso/escopo-curso";
@@ -125,25 +126,19 @@ export class TemasTccController {
 		return { message: "Atualizado com sucesso!" };
 	}
 
+	/** Vagas do docente no curso/período: geral, áreas e temas (ver AtualizarVagasDto). */
 	@Patch("docente/:codigo_docente/curso/:id_curso/vagas")
 	@EscopoCurso({ curso: ["params.id_curso"], proprioDocente: ["params.codigo_docente"] })
 	@RequerPermissao(Permissoes.TEMA_TCC.EDITAR)
 	async atualizaVagasOfertaDocente(
 		@Param("codigo_docente") codigoDocente: string,
 		@Param("id_curso") idCurso: string,
-		@Body("vagas") vagas: number,
-		@Body("ano") ano: number | undefined,
-		@Body("semestre") semestre: number | undefined,
+		@Body() dados: AtualizarVagasDto,
 		@UsuarioAtual() usuario: UsuarioEntity,
 	) {
 		await this.exigirProprioDocente(usuario, [codigoDocente]);
-		const docenteOferta = await this.temasTccService.atualizarVagasOfertaDocente(
-			codigoDocente,
-			idCurso,
-			vagas,
-			periodoTemas(ano, semestre),
-		);
-		return { message: "Vagas da oferta atualizadas com sucesso", docenteOferta };
+		await this.temasTccService.atualizarVagas(codigoDocente, idCurso, dados);
+		return { message: "Vagas da oferta atualizadas com sucesso" };
 	}
 
 	@Delete(":id")

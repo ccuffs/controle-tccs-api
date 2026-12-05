@@ -6,7 +6,7 @@ import { ConviteEntity } from "../database/entities";
 import { DocentesRepository } from "../docentes/docentes.repository";
 import { AvisosTccService } from "../notificacoes/avisos-tcc.service";
 import { OrientacoesRepository } from "../orientacoes/orientacoes.repository";
-import { TemasTccRepository } from "../temas-tcc/temas-tcc.repository";
+import { FASE_VAGAS, TemasTccRepository } from "../temas-tcc/temas-tcc.repository";
 import { ConvitesRepository, FiltrosConvites, FiltrosTccConvite } from "./convites.repository";
 import { CriarConviteDto } from "./dto/criar-convite.dto";
 
@@ -43,15 +43,19 @@ export class ConvitesService {
 			);
 		}
 
+		const ehOrientacao = formData.orientacao === undefined ? true : formData.orientacao;
+		const idTema = ehOrientacao ? await this.validarTema(formData.id_tema_tcc ?? null, formData.codigo_docente, true) : null;
+
 		const dadosConvite: Partial<ConviteEntity> = {
 			id_tcc: formData.id_tcc,
+			id_tema_tcc: idTema,
 			codigo_docente: formData.codigo_docente,
 			data_envio: new Date(),
 			mensagem_envio: formData.mensagem_envio || "Convite para orientação de TCC",
 			aceito: formData.orientacao || false,
 			mensagem_feedback: formData.mensagem_feedback || "",
 			data_feedback: formData.data_feedback || undefined,
-			orientacao: formData.orientacao === undefined ? true : formData.orientacao,
+			orientacao: ehOrientacao,
 			fase,
 		};
 
@@ -72,7 +76,15 @@ export class ConvitesService {
 	/** Porta de `respondeConvite`: transação única cobrindo update do convite, criação de
 	 * orientação (se aceito e for convite de orientação) e decremento de vagas na oferta. */
 	/** `mensagem` (opcional) é o motivo escrito por quem respondeu; sem ela, fica o texto padrão. */
-	async responderConvite(id: number, codigoDocente: string, fase: number, aceito: boolean, mensagem?: string): Promise<void> {
+	/** `idTema` (só no aceite de orientação): undefined mantém o tema do convite; null tira; número troca. */
+	async responderConvite(
+		id: number,
+		codigoDocente: string,
+		fase: number,
+		aceito: boolean,
+		mensagem?: string,
+		idTema?: number | null,
+	): Promise<void> {
 		// Convite de orientação aceito depois que o TCC já tem outro orientador principal: recusa o aceite
 		// (antes virava coorientação sem ninguém perceber). Coorientação é registrada pela coordenação.
 		if (aceito) {
@@ -85,13 +97,17 @@ export class ConvitesService {
 			}
 		}
 
+		// O docente pode trocar (ou tirar) o tema sugerido pelo discente ao aceitar; vale só um tema dele.
+		const temaEscolhido = aceito && idTema !== undefined ? await this.validarTema(idTema, codigoDocente, false) : undefined;
+
 		const transaction = await this.sequelize.transaction();
 
 		try {
-			const updateData = {
+			const updateData: Partial<ConviteEntity> = {
 				aceito,
 				data_feedback: new Date(),
 				mensagem_feedback: mensagem || (aceito ? "Convite aceito" : "Convite rejeitado"),
+				...(temaEscolhido !== undefined ? { id_tema_tcc: temaEscolhido } : {}),
 			};
 
 			const sucesso = await this.convitesRepository.atualizarConvite(id, codigoDocente, fase, updateData, transaction);
@@ -118,27 +134,18 @@ export class ConvitesService {
 					);
 					// Virou o orientador principal: encerra os demais convites de orientação pendentes.
 					if (!orientadorExiste) await this.orientacoesRepository.registrarOrientadorNosConvites(id, codigoDocente, transaction);
-				}
 
-				try {
-					const trabalhoConclusao = await this.convitesRepository.obterTrabalhoConclusaoPorId(id);
-
-					if (trabalhoConclusao) {
-						const { ano, semestre, id_curso, fase: faseTrabalho } = trabalhoConclusao;
-						const docenteOferta = await this.temasTccRepository.buscarOfertaDocente(
-							ano,
-							semestre,
-							String(id_curso),
+					// Vagas (restantes) do TCC I: desconta do geral e, com tema, do tema e da área dele.
+					// Na mesma transação: se o desconto falhar, o aceite não é gravado.
+					const tcc = await this.convitesRepository.obterTrabalhoConclusaoPorId(id);
+					if (tcc && Number(tcc.fase) === FASE_VAGAS) {
+						await this.temasTccRepository.descontarVaga(
+							{ ano: tcc.ano, semestre: tcc.semestre, id_curso: Number(tcc.id_curso) },
 							codigoDocente,
-							faseTrabalho,
+							temaEscolhido !== undefined ? temaEscolhido : (conviteInfo.id_tema_tcc ?? null),
+							transaction,
 						);
-
-						if (docenteOferta && docenteOferta.vagas > 0) {
-							await docenteOferta.update({ vagas: docenteOferta.vagas - 1 });
-						}
 					}
-				} catch {
-					// Não falha a operação principal se a atualização de vagas falhar (igual ao legado).
 				}
 			}
 
@@ -148,6 +155,22 @@ export class ConvitesService {
 			throw error;
 		}
 		await this.avisos.conviteRespondido(id, codigoDocente, fase, aceito, mensagem);
+	}
+
+	/**
+	 * Tema do convite: precisa existir e ser do docente convidado (e estar ativo, quando quem escolhe é
+	 * o discente). null = sem tema. Devolve o id validado.
+	 */
+	private async validarTema(idTema: number | null, codigoDocente: string, exigirAtivo: boolean): Promise<number | null> {
+		if (idTema === null) return null;
+		const tema = Number.isInteger(idTema) ? await this.temasTccRepository.obterTemaTccPorId(idTema) : null;
+		if (!tema || tema.codigo_docente !== codigoDocente || (exigirAtivo && !tema.ativo)) {
+			throw new HttpException(
+				{ message: exigirAtivo ? "Tema inválido: escolha um tema ativo do docente convidado." : "Tema inválido: escolha um dos seus temas." },
+				400,
+			);
+		}
+		return Number(tema.id);
 	}
 
 	/** Fase do TCC (1 ou 2), ou null se ele não existir. */

@@ -149,8 +149,13 @@ export class ConvitesController {
 		@Param("fase") fase: string,
 		@Body("aceito") aceito: boolean,
 		@Body("mensagem_feedback") mensagemFeedback: unknown,
+		@Body("id_tema_tcc") idTema: unknown,
 		@UsuarioAtual() usuario: UsuarioEntity,
 	) {
+		// Tema confirmado no aceite: ausente mantém o do convite; null tira; inteiro troca.
+		if (idTema !== undefined && idTema !== null && !Number.isInteger(idTema)) {
+			throw new HttpException({ message: "Dados inválidos: id_tema_tcc." }, 400);
+		}
 		const mensagem = typeof mensagemFeedback === "string" ? mensagemFeedback.trim() : "";
 		// Coluna STRING(255); o texto da remoção de orientação é reservado (o front o trata à parte).
 		if (
@@ -171,7 +176,14 @@ export class ConvitesController {
 				throw new HttpException({ message: "Permissão negada: o convite é de outro docente" }, 403);
 			}
 		}
-		await this.convitesService.responderConvite(Number(id), codigoDocente, Number(fase), aceito, mensagem || undefined);
+		await this.convitesService.responderConvite(
+			Number(id),
+			codigoDocente,
+			Number(fase),
+			aceito,
+			mensagem || undefined,
+			idTema as number | null | undefined,
+		);
 		return { message: `Convite ${aceito ? "aceito" : "rejeitado"} com sucesso` };
 	}
 

@@ -2,7 +2,22 @@ import { Injectable } from "@nestjs/common";
 import { InjectModel } from "@nestjs/sequelize";
 import { Op, Transaction } from "sequelize";
 import { aplicarDesde, periodoDesde } from "../common/periodo-desde";
-import { ConviteEntity, CursoEntity, DicenteEntity, DocenteEntity, TrabalhoConclusaoEntity } from "../database/entities";
+import {
+	AreaTccEntity,
+	ConviteEntity,
+	CursoEntity,
+	DicenteEntity,
+	DocenteEntity,
+	TemaTccEntity,
+	TrabalhoConclusaoEntity,
+} from "../database/entities";
+
+/** Tema sugerido/confirmado do convite, com a área (null se não houver). */
+const INCLUDE_TEMA = {
+	model: TemaTccEntity,
+	attributes: ["id", "descricao", "id_area_tcc", "ativo"],
+	include: [{ model: AreaTccEntity, attributes: ["id", "descricao"] }],
+};
 
 export interface FiltrosConvites {
 	id_tcc?: string;
@@ -52,6 +67,7 @@ function includeConvite(filtrosTcc: FiltrosTccConvite = {}) {
 			],
 		},
 		{ model: DocenteEntity, attributes: ["codigo", "nome", "email", "siape"] },
+		INCLUDE_TEMA,
 	];
 }
 
@@ -90,7 +106,7 @@ export class ConvitesRepository {
 	async obterConvitePorIdEDocente(idTcc: number, codigoDocente: string, fase: number): Promise<ConviteEntity | null> {
 		return this.conviteModel.findOne({
 			where: { id_tcc: idTcc, codigo_docente: codigoDocente, fase },
-			include: [{ model: DocenteEntity, attributes: ["codigo", "nome", "email", "siape"] }],
+			include: [{ model: DocenteEntity, attributes: ["codigo", "nome", "email", "siape"] }, INCLUDE_TEMA],
 		});
 	}
 
