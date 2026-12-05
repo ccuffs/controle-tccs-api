@@ -203,7 +203,9 @@ export class DashboardService {
 			porMes.set(mes, ponto);
 		}
 
-		const primeiro = [inicio.slice(0, 7), ...porMes.keys()].sort()[0];
+		// Só os meses do período (do início ao fim); convites enviados antes, para TCCs que passaram
+		// a este período, ficam fora do gráfico.
+		const primeiro = inicio.slice(0, 7);
 		const ultimo = fim.slice(0, 7);
 		const pontos: { mes: string; orientacao: number; banca: number }[] = [];
 		let [a, m] = primeiro.split("-").map(Number);
