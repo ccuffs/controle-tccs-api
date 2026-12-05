@@ -22,42 +22,67 @@ import { Permissoes } from "../permissoes/permissoes.enum";
 import { AtualizarDocenteDto } from "./dto/atualizar-docente.dto";
 import { CriarDocenteDto } from "./dto/criar-docente.dto";
 import { DocentesService } from "./docentes.service";
+import { PermissoesService } from "../permissoes/permissoes.service";
+import { EscopoCurso } from "../common/escopo-curso/escopo-curso";
 
 /** Porta de src/resources/docentes-resource.js + src/services/docentes-service.js. */
 @Controller("docentes")
 export class DocentesController {
-	constructor(private readonly docentesService: DocentesService) {}
+	constructor(
+		private readonly docentesService: DocentesService,
+		private readonly permissoesService: PermissoesService,
+	) {}
 
+	/**
+	 * Cadastro de docentes: só coordenação e administrador. A coordenação recebe só os docentes dos
+	 * seus cursos (docente_curso, orientador ou banca); a lista traz SIAPE, e-mail e id_usuario.
+	 */
 	@Get()
-	@UseGuards(JwtAuthGuard, PermissoesGuard)
+	@UseGuards(JwtAuthGuard, PermissoesGuard, GruposGuard)
+	@RequerGrupo(Permissoes.GRUPOS.PROFESSOR_CCR, Permissoes.GRUPOS.ADMIN)
 	@RequerPermissao(Permissoes.DOCENTE.VISUALIZAR, Permissoes.DOCENTE.VISUALIZAR_TODOS)
-	async retornaTodosDocentes() {
-		const docentes = await this.docentesService.obterTodosDocentes();
+	async retornaTodosDocentes(@UsuarioAtual() usuario: UsuarioEntity) {
+		const todos = await this.docentesService.obterTodosDocentes();
+		const cursos = await this.permissoesService.cursosDaCoordenacao(usuario.id as string);
+		if (cursos === null) return { docentes: todos };
+		const vinculados = await this.permissoesService.docentesVinculadosAosCursos(cursos);
+		const docentes = todos.filter(
+			(d) => vinculados.has(d.codigo) || (d.cursos ?? []).some((c) => cursos.includes(Number(c.id))),
+		);
 		return { docentes };
 	}
 
+	// Escopo da coordenação: o curso dos papéis (orientador/banca) precisa ser um dos seus. Sem isso,
+	// criaria vínculo (e grupo, e `usuario_curso` para o ID informado) em qualquer curso.
 	@Post()
+	@EscopoCurso({ curso: ["body.formData.id_curso"] })
 	@HttpCode(200)
-	@UseGuards(JwtAuthGuard, PermissoesGuard)
+	@UseGuards(JwtAuthGuard, PermissoesGuard, GruposGuard)
+	@RequerGrupo(Permissoes.GRUPOS.PROFESSOR_CCR, Permissoes.GRUPOS.ADMIN)
 	@RequerPermissao(Permissoes.DOCENTE.CRIAR)
 	async criaDocente(@Body("formData") formData: CriarDocenteDto) {
-		await this.docentesService.criarDocente(formData);
+		return this.docentesService.criarDocente(formData);
 	}
 
+	// O próprio docente edita o perfil (sala e SIAPE); a coordenação, só docentes dos seus cursos.
 	@Put()
+	@EscopoCurso({ docente: ["body.formData.codigo"], proprioDocente: ["body.formData.codigo"] })
 	@HttpCode(200)
 	@UseGuards(JwtAuthGuard)
 	async atualizaDocente(@UsuarioAtual() usuario: UsuarioEntity, @Body("formData") formData: AtualizarDocenteDto) {
-		const sucesso = await this.docentesService.atualizarDocente(usuario.id as string, formData);
+		const resultado = await this.docentesService.atualizarDocente(usuario.id as string, formData);
 
-		if (!sucesso) {
+		if (!resultado) {
 			throw new HttpException({ message: "Docente não encontrado" }, 404);
 		}
+		return resultado;
 	}
 
 	@Delete(":codigo")
+	@EscopoCurso({ docente: ["params.codigo"] })
 	@HttpCode(200)
-	@UseGuards(JwtAuthGuard, PermissoesGuard)
+	@UseGuards(JwtAuthGuard, PermissoesGuard, GruposGuard)
+	@RequerGrupo(Permissoes.GRUPOS.PROFESSOR_CCR, Permissoes.GRUPOS.ADMIN)
 	@RequerPermissao(Permissoes.DOCENTE.DELETAR)
 	async deletaDocente(@Param("codigo") codigo: string) {
 		try {

@@ -33,6 +33,14 @@ export class PermissaoEntity extends Model {
 	@Column({ type: DataType.STRING, references: { model: "categoria_permissao", key: "codigo" } })
 	declare codigo_categoria_permissao: string;
 
+	/** Login de quem criou a linha (ou "db:<usuário>"); preenchido pelo trigger registrar_autor_alteracao. */
+	@Column({ type: DataType.STRING(100), allowNull: true })
+	declare createdBy: string | null;
+
+	/** Login de quem alterou a linha por último (ou "db:<usuário>"); preenchido pelo trigger. */
+	@Column({ type: DataType.STRING(100), allowNull: true })
+	declare updatedBy: string | null;
+
 	@BelongsTo(() => CategoriaPermissaoEntity, {
 		foreignKey: "codigo_categoria_permissao",
 		targetKey: "codigo",

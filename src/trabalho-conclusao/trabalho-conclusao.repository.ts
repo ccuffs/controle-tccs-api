@@ -94,23 +94,30 @@ export class TrabalhoConclusaoRepository {
 		});
 	}
 
-	async buscarPorDiscenteEOferta(
+	/** TCC do discente no período e curso informados, em qualquer fase (a mais adiantada primeiro). */
+	async buscarPorDiscenteNoPeriodo(
 		matricula: string,
 		ano: number,
 		semestre: number,
 		idCurso: number,
-		fase: number,
 	): Promise<TrabalhoConclusaoEntity | null> {
 		return this.trabalhoConclusaoModel.findOne({
-			where: {
-				matricula: parseInt(matricula, 10),
-				ano,
-				semestre,
-				id_curso: idCurso,
-				fase,
-			},
+			where: { matricula: parseInt(matricula, 10), ano, semestre, id_curso: idCurso },
 			include: includeDicenteCurso,
+			order: [
+				["fase", "DESC"],
+				["id", "DESC"],
+			],
 		});
+	}
+
+	/** Indica se o discente tem um TCC I (projeto) aprovado. */
+	async existeProjetoAprovado(matricula: string): Promise<boolean> {
+		const tcc = await this.trabalhoConclusaoModel.findOne({
+			where: { matricula: parseInt(matricula, 10), fase: 1, aprovado_projeto: true },
+			attributes: ["id"],
+		});
+		return tcc !== null;
 	}
 
 	async criarTrabalhoConclusao(dadosTrabalho: Partial<TrabalhoConclusaoEntity>): Promise<TrabalhoConclusaoEntity> {

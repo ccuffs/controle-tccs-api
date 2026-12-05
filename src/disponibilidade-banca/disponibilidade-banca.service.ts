@@ -1,4 +1,5 @@
 import { HttpException, Injectable } from "@nestjs/common";
+import { agoraParede } from "../common/prazos-tcc";
 import { DatasDefesaRepository } from "../datas-defesa/datas-defesa.repository";
 import { DocenteDisponibilidadeBancaEntity } from "../database/entities";
 import {
@@ -9,6 +10,22 @@ import {
 
 interface ItemSincronizacao extends Partial<DadosDisponibilidade> {
 	disponivel?: boolean;
+}
+
+/**
+ * Horário de disponibilidade que já passou: data e hora são hora de parede (como as defesas),
+ * comparadas com agora em Chapecó. Marcar um horário passado não tem efeito prático.
+ */
+function horarioPassado(data: unknown, hora: unknown): boolean {
+	if (!data || !hora) return false;
+	const ymd = data instanceof Date ? data.toISOString().slice(0, 10) : String(data).slice(0, 10);
+	return `${ymd}T${String(hora).slice(0, 5)}` < agoraParede();
+}
+
+function exigirHorarioFuturo(data: unknown, hora: unknown): void {
+	if (horarioPassado(data, hora)) {
+		throw new HttpException({ message: "Não é possível marcar disponibilidade em horário que já passou." }, 400);
+	}
 }
 
 @Injectable()
@@ -98,6 +115,7 @@ export class DisponibilidadeBancaService {
 
 	async criarDisponibilidade(dadosDisponibilidade: Partial<DadosDisponibilidade>) {
 		this.validarCamposObrigatorios(dadosDisponibilidade);
+		exigirHorarioFuturo(dadosDisponibilidade.data_defesa, dadosDisponibilidade.hora_defesa);
 		const novaDisponibilidade = await this.disponibilidadeBancaRepository.criarDisponibilidade(dadosDisponibilidade);
 		return this.adicionarFlagDisponivel(novaDisponibilidade);
 	}
@@ -112,6 +130,8 @@ export class DisponibilidadeBancaService {
 		horaDefesa: string,
 		dados: Partial<DocenteDisponibilidadeBancaEntity>,
 	): Promise<boolean> {
+		// O PUT pode mover o horário: vale o horário de destino.
+		exigirHorarioFuturo(dados.data_defesa ?? dataDefesa, dados.hora_defesa ?? horaDefesa);
 		return this.disponibilidadeBancaRepository.atualizarDisponibilidade(
 			ano,
 			semestre,
@@ -126,6 +146,7 @@ export class DisponibilidadeBancaService {
 
 	async criaOuAtualizaDisponibilidade(dadosDisponibilidade: Partial<DadosDisponibilidade>) {
 		this.validarCamposObrigatorios(dadosDisponibilidade);
+		exigirHorarioFuturo(dadosDisponibilidade.data_defesa, dadosDisponibilidade.hora_defesa);
 		const disponibilidade = await this.disponibilidadeBancaRepository.criarOuAtualizarDisponibilidade(dadosDisponibilidade);
 		return this.adicionarFlagDisponivel(disponibilidade);
 	}
@@ -221,7 +242,17 @@ export class DisponibilidadeBancaService {
 			}
 
 			try {
-				if (dadosDisponibilidade.disponivel === true) {
+				// Inclusão no passado é ignorada (exclusões continuam valendo; o horário passado já
+				// gravado não muda).
+				if (dadosDisponibilidade.disponivel === true && horarioPassado(dadosDisponibilidade.data_defesa, dadosDisponibilidade.hora_defesa)) {
+					resultados.push({
+						success: true,
+						data: dadosDisponibilidade.data_defesa,
+						hora: dadosDisponibilidade.hora_defesa,
+						ignored: true,
+						motivo: "passado",
+					});
+				} else if (dadosDisponibilidade.disponivel === true) {
 					const { disponivel: _disponivel, ...payload } = dadosDisponibilidade;
 					const disponibilidade = await this.disponibilidadeBancaRepository.criarOuAtualizarDisponibilidade(payload);
 					resultados.push({

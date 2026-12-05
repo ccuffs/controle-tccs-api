@@ -3,6 +3,8 @@ import { PassportStrategy } from "@nestjs/passport";
 import { InjectModel } from "@nestjs/sequelize";
 import { ExtractJwt, Strategy } from "passport-jwt";
 import { UsuarioEntity } from "../../database/entities";
+import { tokenDaVersaoAtual } from "../versao-token";
+import { segredoJwt } from "../segredo-jwt";
 
 interface JwtPayload {
 	userId: string;
@@ -10,6 +12,7 @@ interface JwtPayload {
 	nome: string;
 	iat: number;
 	exp: number;
+	tv?: number;
 }
 
 /** Porta de src/middleware/auth.js (estratégia JWT do Passport). */
@@ -21,7 +24,7 @@ export class JwtStrategy extends PassportStrategy(Strategy, "jwt") {
 	) {
 		super({
 			jwtFromRequest: ExtractJwt.fromAuthHeaderAsBearerToken(),
-			secretOrKey: process.env.JWT_SECRET || "sua-chave-secreta-padrao",
+			secretOrKey: segredoJwt(),
 			algorithms: ["HS256"],
 		});
 	}
@@ -29,7 +32,8 @@ export class JwtStrategy extends PassportStrategy(Strategy, "jwt") {
 	async validate(payload: JwtPayload): Promise<UsuarioEntity | false> {
 		const usuario = await this.usuarioModel.findByPk(payload.userId);
 
-		if (!usuario) {
+		// Token revogado (logout incrementa a versão do usuário).
+		if (!usuario || !tokenDaVersaoAtual(payload, usuario)) {
 			return false;
 		}
 

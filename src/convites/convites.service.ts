@@ -1,11 +1,13 @@
 import { HttpException, Injectable } from "@nestjs/common";
 import { InjectConnection } from "@nestjs/sequelize";
 import { Sequelize } from "sequelize";
+import { CONVITE_ENCERRADO_COORDENACAO } from "../common/convites";
 import { ConviteEntity } from "../database/entities";
 import { DocentesRepository } from "../docentes/docentes.repository";
+import { AvisosTccService } from "../notificacoes/avisos-tcc.service";
 import { OrientacoesRepository } from "../orientacoes/orientacoes.repository";
 import { TemasTccRepository } from "../temas-tcc/temas-tcc.repository";
-import { ConvitesRepository, FiltrosConvites } from "./convites.repository";
+import { ConvitesRepository, FiltrosConvites, FiltrosTccConvite } from "./convites.repository";
 import { CriarConviteDto } from "./dto/criar-convite.dto";
 
 @Injectable()
@@ -16,6 +18,7 @@ export class ConvitesService {
 		private readonly temasTccRepository: TemasTccRepository,
 		private readonly orientacoesRepository: OrientacoesRepository,
 		@InjectConnection() private readonly sequelize: Sequelize,
+		private readonly avisos: AvisosTccService,
 	) {}
 
 	obterTodosConvites(filtros: FiltrosConvites): Promise<ConviteEntity[]> {
@@ -24,14 +27,20 @@ export class ConvitesService {
 
 	async criarConvite(formData: CriarConviteDto): Promise<void> {
 		const fase = formData.fase === undefined ? 1 : formData.fase;
-		const conviteExiste = await this.convitesRepository.verificarConviteExiste(
-			formData.id_tcc,
-			formData.codigo_docente,
-			fase,
-		);
-
-		if (conviteExiste) {
-			throw new HttpException({ message: "Já existe um convite para este docente neste TCC" }, 400);
+		// A chave do convite é TCC + docente + fase: não há como ter uma segunda linha. O encerrado pela
+		// coordenação é reaberto (D2-06); o recusado pelo docente e o pendente ou aceito continuam bloqueados.
+		const existente = await this.convitesRepository.obterConvitePorIdEDocente(formData.id_tcc, formData.codigo_docente, fase);
+		const reabrir = Boolean(existente && existente.mensagem_feedback === CONVITE_ENCERRADO_COORDENACAO && !existente.aceito);
+		if (existente && !reabrir) {
+			const recusado = existente.data_feedback !== null && !existente.aceito;
+			throw new HttpException(
+				{
+					message: recusado
+						? "Este docente já recusou seu convite neste TCC. Convide outro docente."
+						: `Já existe um convite ${existente.aceito ? "aceito" : "pendente"} para este docente neste TCC.`,
+				},
+				400,
+			);
 		}
 
 		const dadosConvite: Partial<ConviteEntity> = {
@@ -46,19 +55,43 @@ export class ConvitesService {
 			fase,
 		};
 
-		await this.convitesRepository.criarConvite(dadosConvite);
+		if (reabrir) {
+			await this.convitesRepository.atualizarConvite(formData.id_tcc, formData.codigo_docente, fase, {
+				...dadosConvite,
+				data_feedback: dadosConvite.data_feedback ?? null,
+			});
+		} else {
+			await this.convitesRepository.criarConvite(dadosConvite);
+		}
+		// Convite sem resposta (enviado pelo discente): avisa o docente.
+		if (!dadosConvite.data_feedback) {
+			await this.avisos.conviteCriado(formData.id_tcc, formData.codigo_docente, fase, dadosConvite.orientacao !== false);
+		}
 	}
 
 	/** Porta de `respondeConvite`: transação única cobrindo update do convite, criação de
 	 * orientação (se aceito e for convite de orientação) e decremento de vagas na oferta. */
-	async responderConvite(id: number, codigoDocente: string, fase: number, aceito: boolean): Promise<void> {
+	/** `mensagem` (opcional) é o motivo escrito por quem respondeu; sem ela, fica o texto padrão. */
+	async responderConvite(id: number, codigoDocente: string, fase: number, aceito: boolean, mensagem?: string): Promise<void> {
+		// Convite de orientação aceito depois que o TCC já tem outro orientador principal: recusa o aceite
+		// (antes virava coorientação sem ninguém perceber). Coorientação é registrada pela coordenação.
+		if (aceito) {
+			const convite = await this.convitesRepository.obterConvitePorIdEDocente(id, codigoDocente, fase);
+			if (convite?.orientacao) {
+				const orientadorAtual = await this.orientacoesRepository.obterCodigoOrientador(id);
+				if (orientadorAtual && orientadorAtual !== codigoDocente) {
+					throw new HttpException({ message: "Este TCC já tem orientador" }, 409);
+				}
+			}
+		}
+
 		const transaction = await this.sequelize.transaction();
 
 		try {
 			const updateData = {
 				aceito,
 				data_feedback: new Date(),
-				mensagem_feedback: aceito ? "Convite aceito" : "Convite rejeitado",
+				mensagem_feedback: mensagem || (aceito ? "Convite aceito" : "Convite rejeitado"),
 			};
 
 			const sucesso = await this.convitesRepository.atualizarConvite(id, codigoDocente, fase, updateData, transaction);
@@ -83,6 +116,8 @@ export class ConvitesService {
 						{ codigo_docente: codigoDocente, id_tcc: id, orientador: !orientadorExiste },
 						transaction,
 					);
+					// Virou o orientador principal: encerra os demais convites de orientação pendentes.
+					if (!orientadorExiste) await this.orientacoesRepository.registrarOrientadorNosConvites(id, codigoDocente, transaction);
 				}
 
 				try {
@@ -112,19 +147,26 @@ export class ConvitesService {
 			await transaction.rollback();
 			throw error;
 		}
+		await this.avisos.conviteRespondido(id, codigoDocente, fase, aceito, mensagem);
 	}
 
-	deletarConvite(id: number, codigoDocente: string, fase: number): Promise<boolean> {
-		return this.convitesRepository.deletarConvite(id, codigoDocente, fase);
+	obterConvite(id: number, codigoDocente: string, fase: number) {
+		return this.convitesRepository.obterConvitePorIdEDocente(id, codigoDocente, fase);
 	}
 
-	async obterConvitesDocente(codigo: string): Promise<ConviteEntity[]> {
+	async deletarConvite(id: number, codigoDocente: string, fase: number): Promise<boolean> {
+		const sucesso = await this.convitesRepository.deletarConvite(id, codigoDocente, fase);
+		if (sucesso) await this.avisos.conviteExcluido(id, codigoDocente, fase);
+		return sucesso;
+	}
+
+	async obterConvitesDocente(codigo: string, filtrosTcc: FiltrosTccConvite = {}): Promise<ConviteEntity[]> {
 		const docente = await this.docentesRepository.obterDocentePorUsuario(codigo);
 
 		if (!docente) {
 			throw new HttpException({ message: "Docente não encontrado para este usuário" }, 404);
 		}
 
-		return this.convitesRepository.obterConvitesDocente(docente.codigo);
+		return this.convitesRepository.obterConvitesDocente(docente.codigo, filtrosTcc);
 	}
 }

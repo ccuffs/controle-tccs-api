@@ -1,11 +1,39 @@
 import { Module } from "@nestjs/common";
 import { SequelizeModule } from "@nestjs/sequelize";
-import { DicenteEntity, GrupoEntity, PermissaoEntity, TrabalhoConclusaoEntity, UsuarioEntity } from "../database/entities";
+import {
+	BancaCursoEntity,
+	ConviteEntity,
+	DefesaEntity,
+	DicenteEntity,
+	DocenteEntity,
+	GrupoEntity,
+	OrientacaoEntity,
+	OrientadorCursoEntity,
+	PermissaoEntity,
+	TemaTccEntity,
+	TrabalhoConclusaoEntity,
+	UsuarioCursoEntity,
+	UsuarioEntity,
+} from "../database/entities";
 import { PermissoesRepository } from "./permissoes.repository";
 import { PermissoesService } from "./permissoes.service";
 
 @Module({
-	imports: [SequelizeModule.forFeature([UsuarioEntity, PermissaoEntity, GrupoEntity, DicenteEntity, TrabalhoConclusaoEntity])],
+	imports: [SequelizeModule.forFeature([
+			UsuarioEntity,
+			PermissaoEntity,
+			GrupoEntity,
+			DicenteEntity,
+			TrabalhoConclusaoEntity,
+			DocenteEntity,
+			OrientacaoEntity,
+			UsuarioCursoEntity,
+			OrientadorCursoEntity,
+			BancaCursoEntity,
+			ConviteEntity,
+			TemaTccEntity,
+			DefesaEntity,
+		])],
 	providers: [PermissoesRepository, PermissoesService],
 	exports: [PermissoesService],
 })

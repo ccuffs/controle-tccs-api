@@ -20,11 +20,18 @@ declare module "ldapjs" {
 		bind(dn: string, password: string, callback: (err: Error | null) => void): void;
 		search(
 			base: string,
-			options: { filter: string; scope: string; attributes: string[] },
+			options: { filter: string; scope: string; attributes: string[]; sizeLimit?: number },
 			callback: (err: Error | null, res: SearchCallbackResponse) => void,
 		): void;
 		unbind(): void;
+		destroy(): void;
+		on(event: string, listener: (...args: unknown[]) => void): void;
 	}
 
-	export function createClient(options: { url: string }): Client;
+	export function createClient(options: {
+		url: string;
+		connectTimeout?: number;
+		timeout?: number;
+		reconnect?: boolean;
+	}): Client;
 }

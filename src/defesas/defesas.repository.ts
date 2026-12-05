@@ -1,6 +1,6 @@
 import { Injectable } from "@nestjs/common";
 import { InjectConnection, InjectModel } from "@nestjs/sequelize";
-import { Sequelize } from "sequelize";
+import { Sequelize, Transaction } from "sequelize";
 import {
 	ConviteEntity,
 	CursoEntity,
@@ -12,10 +12,15 @@ import {
 	TrabalhoConclusaoEntity,
 } from "../database/entities";
 
+/** Média mínima para aprovação na defesa (mesma regra da ata). */
+const MEDIA_APROVACAO = 6;
+
 export interface FiltrosDefesas {
 	id_tcc?: string;
 	ano?: string;
 	semestre?: string;
+	/** Curso do TCC (a coordenação sempre consulta o próprio curso). */
+	id_curso?: string;
 	membro_banca?: string;
 }
 
@@ -31,6 +36,7 @@ export interface DadosAgendamento {
 	hora: string;
 	codigo_orientador: string;
 	membros_banca: [string, string];
+	local?: string | null;
 }
 
 export interface DadosGerenciarBanca {
@@ -42,7 +48,16 @@ export interface DadosGerenciarBanca {
 	orientador_codigo?: string;
 	data_hora_defesa?: string | null;
 	alteracoes?: { membro_antigo: string; membro_novo: string }[];
+	/** Local da defesa; undefined = não altera. */
+	local?: string | null;
+	/** Quem grava: entra na mensagem dos convites de banca criados ou trocados aqui. */
+	autor: AutorBanca;
 }
+
+/** Quem agenda ou altera a banca pelo `gerenciar-banca`. */
+export type AutorBanca = "coordenacao" | "orientador";
+
+const informadoPor = (autor: AutorBanca) => (autor === "orientador" ? "pelo orientador" : "pela coordenação");
 
 const includeTccECurso = [
 	{
@@ -72,13 +87,14 @@ export class DefesasRepository {
 	) {}
 
 	async obterTodasDefesas(filtros: FiltrosDefesas): Promise<DefesaEntity[]> {
-		const { id_tcc, ano, semestre, membro_banca } = filtros;
+		const { id_tcc, ano, semestre, id_curso, membro_banca } = filtros;
 		const whereClause: Record<string, unknown> = {};
 		const includeWhere: Record<string, number> = {};
 
 		if (id_tcc) whereClause.id_tcc = parseInt(id_tcc, 10);
 		if (ano) includeWhere.ano = parseInt(ano, 10);
 		if (semestre) includeWhere.semestre = parseInt(semestre, 10);
+		if (id_curso) includeWhere.id_curso = parseInt(id_curso, 10);
 		if (membro_banca) whereClause.membro_banca = membro_banca;
 
 		return this.defesaModel.findAll({
@@ -131,6 +147,46 @@ export class DefesasRepository {
 
 		const [linhasAfetadas] = await this.defesaModel.update(dadosDefesa, { where: whereClause });
 		return linhasAfetadas > 0;
+	}
+
+	/**
+	 * Grava a aprovação da fase (aprovado_projeto na 1, aprovado_tcc na 2) a partir das notas:
+	 * com todos os membros avaliados, aprova se a média for 6,0 ou mais e reprova se for menor
+	 * (mesma regra da ata). Com nota faltando, não altera nada.
+	 */
+	async sincronizarAprovacaoPelasNotas(
+		idTcc: number,
+		fases?: number[],
+	): Promise<{ fase: number; aprovado: boolean; mudou: boolean }[]> {
+		const defesas = await this.defesaModel.findAll({ where: { id_tcc: idTcc }, attributes: ["fase", "avaliacao"] });
+		const fasesAlvo = fases ?? [...new Set(defesas.map((d) => Number(d.fase)))];
+		const tcc = await this.trabalhoConclusaoModel.findByPk(idTcc, { attributes: ["aprovado_projeto", "aprovado_tcc"] });
+		// Fases com todas as notas e se o resultado gravado mudou (o aviso ao discente depende disso).
+		const resultados: { fase: number; aprovado: boolean; mudou: boolean }[] = [];
+
+		for (const fase of fasesAlvo) {
+			const daFase = defesas.filter((d) => Number(d.fase) === fase);
+			const notas = daFase.map((d) => d.avaliacao).filter((n): n is number => n !== null && n !== undefined);
+			if (daFase.length === 0 || notas.length < daFase.length) continue;
+
+			const media = notas.reduce((soma, n) => soma + Number(n), 0) / notas.length;
+			const campo = fase === 2 ? "aprovado_tcc" : "aprovado_projeto";
+			const aprovado = media >= MEDIA_APROVACAO;
+			await this.trabalhoConclusaoModel.update({ [campo]: aprovado }, { where: { id: idTcc } });
+			resultados.push({ fase, aprovado, mudou: !!tcc && tcc.get(campo) !== aprovado });
+		}
+		return resultados;
+	}
+
+	/** Fases do TCC em que todos os membros da banca já têm nota. */
+	async fasesComNotasCompletas(idTcc: number): Promise<Set<number>> {
+		const defesas = await this.defesaModel.findAll({ where: { id_tcc: idTcc }, attributes: ["fase", "avaliacao"] });
+		const completas = new Set<number>();
+		for (const fase of new Set(defesas.map((d) => Number(d.fase)))) {
+			const daFase = defesas.filter((d) => Number(d.fase) === fase);
+			if (daFase.every((d) => d.avaliacao !== null && d.avaliacao !== undefined)) completas.add(fase);
+		}
+		return completas;
 	}
 
 	async registrarAvaliacaoDefesa(idTcc: number, avaliacao: number): Promise<boolean> {
@@ -219,6 +275,7 @@ export class DefesasRepository {
 
 		try {
 			const { id_tcc, fase, data, hora, codigo_orientador, membros_banca } = dados;
+			const local = dados.local?.trim() || null;
 
 			const docentes = [
 				{ codigo: codigo_orientador, orientador: true },
@@ -232,7 +289,7 @@ export class DefesasRepository {
 
 			for (const d of docentes) {
 				await this.defesaModel.create(
-					{ id_tcc, membro_banca: d.codigo, fase, data_defesa: dataHora, orientador: d.orientador } as Partial<DefesaEntity>,
+					{ id_tcc, membro_banca: d.codigo, fase, data_defesa: dataHora, orientador: d.orientador, local } as Partial<DefesaEntity>,
 					{ transaction: t },
 				);
 			}
@@ -271,6 +328,37 @@ export class DefesasRepository {
 		}
 	}
 
+	/**
+	 * Deixa o convite de banca do docente aceito com a mensagem informada: atualiza o existente
+	 * (inclusive um recusado) ou cria um novo. Evita violar a chave (id_tcc, codigo_docente, fase).
+	 */
+	private async garantirConviteBancaAceito(
+		id_tcc: number,
+		codigo_docente: string,
+		fase: number,
+		mensagem: string,
+		dataAtual: string,
+		transaction: Transaction,
+	): Promise<void> {
+		const existente = await this.conviteModel.findOne({ where: { id_tcc, codigo_docente, fase }, transaction });
+		const dados = {
+			data_envio: dataAtual,
+			mensagem_envio: mensagem,
+			data_feedback: dataAtual,
+			aceito: true,
+			mensagem_feedback: mensagem,
+			orientacao: false,
+		} as unknown as Partial<ConviteEntity>;
+
+		if (existente) {
+			await existente.update(dados, { transaction });
+			return;
+		}
+		await this.conviteModel.create({ id_tcc, codigo_docente, fase, ...dados } as unknown as Partial<ConviteEntity>, {
+			transaction,
+		});
+	}
+
 	async gerenciarBancaDefesa(dados: DadosGerenciarBanca): Promise<{
 		sucesso: boolean;
 		membros_adicionados: number;
@@ -290,10 +378,11 @@ export class DefesasRepository {
 				orientador_codigo,
 				data_hora_defesa,
 				alteracoes = [],
+				autor,
 			} = dados;
 
 			const dataAtual = new Date().toISOString();
-			const mensagemPadrao = "Informado pelo professor do CCR";
+			const mensagemPadrao = `Informado ${informadoPor(autor)}`;
 
 			for (const membroExistente of membros_existentes) {
 				if (!membros_novos.includes(membroExistente)) {
@@ -314,20 +403,7 @@ export class DefesasRepository {
 					const conviteExistente = convites_banca_existentes?.find((c) => c.codigo_docente === membroNovo);
 
 					if (!conviteExistente || conviteExistente.aceito === false) {
-						await this.conviteModel.create(
-							{
-								id_tcc,
-								codigo_docente: membroNovo,
-								fase: Number(fase),
-								data_envio: dataAtual,
-								mensagem_envio: mensagemPadrao,
-								data_feedback: dataAtual,
-								aceito: true,
-								mensagem_feedback: mensagemPadrao,
-								orientacao: false,
-							} as unknown as Partial<ConviteEntity>,
-							{ transaction: t },
-						);
+						await this.garantirConviteBancaAceito(id_tcc, membroNovo, Number(fase), mensagemPadrao, dataAtual, t);
 					}
 
 					await this.defesaModel.create(
@@ -375,24 +451,16 @@ export class DefesasRepository {
 							transaction: t,
 						});
 
-						const mensagemAlteracao = `Alteração de banca informada pelo professor do CCR de ${membro_antigo} para ${membro_novo}`;
+						const mensagemAlteracao = `Alteração de banca informada ${informadoPor(autor)} de ${membro_antigo} para ${membro_novo}`;
 
-						await this.conviteModel.create(
-							{
-								id_tcc,
-								codigo_docente: membro_novo,
-								fase: Number(fase),
-								data_envio: dataAtual,
-								mensagem_envio: mensagemAlteracao,
-								data_feedback: dataAtual,
-								aceito: true,
-								mensagem_feedback: mensagemAlteracao,
-								orientacao: false,
-							} as unknown as Partial<ConviteEntity>,
-							{ transaction: t },
-						);
+						// O laço de membros novos pode já ter criado o convite do novo membro: atualiza em vez de duplicar.
+						await this.garantirConviteBancaAceito(id_tcc, membro_novo, Number(fase), mensagemAlteracao, dataAtual, t);
 					}
 				}
+			}
+
+			if (dados.local !== undefined) {
+				await this.defesaModel.update({ local: dados.local }, { where: { id_tcc, fase }, transaction: t });
 			}
 
 			if (data_hora_defesa !== undefined) {
@@ -421,6 +489,15 @@ export class DefesasRepository {
 			await t.rollback();
 			throw error;
 		}
+	}
+
+	/** Indica se a banca da fase já tem um membro externo. */
+	async bancaTemMembroExterno(id_tcc: number, fase: number): Promise<boolean> {
+		const existente = await this.defesaModel.findOne({
+			where: { id_tcc, fase, orientador: false },
+			include: [{ model: DocenteEntity, as: "membroBanca", where: { externo: true }, required: true }],
+		});
+		return existente !== null;
 	}
 
 	async adicionarMembroExterno(dados: {

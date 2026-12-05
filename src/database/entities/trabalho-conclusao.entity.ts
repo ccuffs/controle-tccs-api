@@ -86,6 +86,14 @@ export class TrabalhoConclusaoEntity extends Model {
 	@Column(DataType.TEXT)
 	declare comentarios_tcc: string | null;
 
+	/** Login de quem criou a linha (ou "db:<usuário>"); preenchido pelo trigger registrar_autor_alteracao. */
+	@Column({ type: DataType.STRING(100), allowNull: true })
+	declare createdBy: string | null;
+
+	/** Login de quem alterou a linha por último (ou "db:<usuário>"); preenchido pelo trigger. */
+	@Column({ type: DataType.STRING(100), allowNull: true })
+	declare updatedBy: string | null;
+
 	@BelongsTo(() => DicenteEntity, { foreignKey: "matricula", targetKey: "matricula" })
 	declare dicente?: NonAttribute<DicenteEntity>;
 

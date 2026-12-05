@@ -28,6 +28,7 @@ export class AtualizarDocenteDto {
 	@IsString()
 	instituicao?: string;
 
+	/** Só é usado enquanto o docente ainda não tem usuário. */
 	@IsOptional()
 	@IsString()
 	id_usuario?: string;

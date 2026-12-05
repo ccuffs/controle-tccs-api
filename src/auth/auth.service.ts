@@ -1,10 +1,13 @@
 import { Injectable, Logger, OnModuleInit } from "@nestjs/common";
 import { JwtService } from "@nestjs/jwt";
 import passport from "passport";
+import { definirUsuarioAuditoria } from "../common/auditoria/contexto-auditoria";
 import { UsuarioEntity } from "../database/entities";
 import { PermissoesService } from "../permissoes/permissoes.service";
+import { ProvisionamentoUsuarioService } from "../usuarios/provisionamento-usuario.service";
 import { AuthRepository } from "./auth.repository";
 import { LocalStrategy } from "./strategies/local.strategy";
+import { tokenDaVersaoAtual } from "./versao-token";
 
 interface JwtPayload {
 	userId: string;
@@ -12,12 +15,22 @@ interface JwtPayload {
 	nome: string | null;
 	iat: number;
 	exp: number;
+	/** Versão dos tokens do usuário na emissão (`usuario.token_versao`); ausente nos tokens antigos (= 0). */
+	tv?: number;
+	/** Início da sessão (login), mantido nas renovações; ausente nos tokens antigos (vale o `iat`). */
+	sessao?: number;
 }
+
+/** Validade de cada token. */
+const VALIDADE_TOKEN_SEGUNDOS = 60 * 60 * 24 * 7;
+/** Tempo máximo de uma sessão: depois disso o /auth/refresh recusa e é preciso entrar de novo. */
+const SESSAO_MAXIMA_SEGUNDOS = 60 * 60 * 24 * 30;
 
 interface DadosLoginLdap {
 	id: string;
 	nome: string;
 	email: string;
+	emailsAlternativos: string[];
 }
 
 @Injectable()
@@ -29,6 +42,7 @@ export class AuthService implements OnModuleInit {
 		private readonly authRepository: AuthRepository,
 		private readonly permissoesService: PermissoesService,
 		private readonly localStrategy: LocalStrategy,
+		private readonly provisionamento: ProvisionamentoUsuarioService,
 	) {}
 
 	onModuleInit(): void {
@@ -39,13 +53,17 @@ export class AuthService implements OnModuleInit {
 		}
 	}
 
-	gerarToken(usuario: UsuarioEntity): string {
+	/** `sessao`: início da sessão, mantido nas renovações (no login, agora). */
+	gerarToken(usuario: UsuarioEntity, sessao?: number): string {
+		const agora = Math.floor(Date.now() / 1000);
 		const payload: JwtPayload = {
 			userId: usuario.id as string,
 			email: usuario.email as string | null,
 			nome: usuario.nome as string | null,
-			iat: Math.floor(Date.now() / 1000),
-			exp: Math.floor(Date.now() / 1000) + 60 * 60 * 24 * 7,
+			iat: agora,
+			exp: agora + VALIDADE_TOKEN_SEGUNDOS,
+			tv: Number(usuario.token_versao ?? 0),
+			sessao: sessao ?? agora,
 		};
 
 		// Sem `expiresIn`: o payload já carrega iat/exp calculados manualmente, igual ao legado.
@@ -95,17 +113,27 @@ export class AuthService implements OnModuleInit {
 			}
 
 			const dadosLdap = await this.autenticarLdap(userId, senha);
+			// Ainda não há req.user: as escritas do login ("createdBy"/"updatedBy") são do próprio usuário.
+			definirUsuarioAuditoria(dadosLdap.id);
+
+			// Lazy binding: o login no LDAP comprova o ID UFFS, então o discente/docente sem
+			// usuário com o mesmo e-mail é vinculado aqui (cadastrado com o LDAP fora do ar, ou
+			// docente — ex.: membro de banca — cujo id_usuario nunca foi preenchido), já com
+			// usuário, grupos e cursos. Falha aqui não bloqueia o login.
+			try {
+				await this.provisionamento.vincularNoLogin(dadosLdap.id, dadosLdap.nome, [
+					dadosLdap.email,
+					...dadosLdap.emailsAlternativos,
+				]);
+			} catch (erro) {
+				this.logger.warn(`Falha ao vincular cadastro no login de ${dadosLdap.id}: ${(erro as Error).message}`);
+			}
+
 			const usuario = await this.authRepository.buscarUsuarioPorId(dadosLdap.id);
 
 			if (!usuario) {
 				throw new Error("Usuário não encontrado");
 			}
-
-			// Lazy binding: garante que o registro do docente aponte para este
-			// usuário caso `id_usuario` ainda seja nulo. Resolve o erro
-			// "Docente não encontrado para este usuário" para docentes (ex.:
-			// membros de banca) cujo id_usuario nunca foi preenchido manualmente.
-			await this.authRepository.vincularDocenteAoUsuario(dadosLdap.email, dadosLdap.id);
 
 			return this.montarRespostaLogin(usuario);
 		}
@@ -115,6 +143,7 @@ export class AuthService implements OnModuleInit {
 		}
 
 		const usuario = await this.localStrategy.validate(userId, senha);
+		definirUsuarioAuditoria(usuario.id as string);
 
 		// Lazy binding para login local também (mesmo comportamento do fluxo LDAP).
 		if (usuario.email) {
@@ -143,6 +172,8 @@ export class AuthService implements OnModuleInit {
 					descricao: grupo.descricao,
 					consulta_todos: (grupo as unknown as { consulta_todos?: unknown }).consulta_todos,
 				})),
+				// Mesmos cursos de /auth/me: a coordenação precisa deles logo após o login.
+				cursos: usuario.cursos ?? [],
 			},
 		};
 	}
@@ -155,15 +186,36 @@ export class AuthService implements OnModuleInit {
 		}
 	}
 
+	/** Assinatura, validade e versão (token não revogado por logout). */
+	async validarTokenAtivo(token: string): Promise<JwtPayload> {
+		const payload = this.validarToken(token);
+		const usuario = await this.authRepository.buscarUsuarioPorIdSimples(payload.userId);
+		if (!usuario || !tokenDaVersaoAtual(payload, usuario)) {
+			throw new Error("Token inválido");
+		}
+		return payload;
+	}
+
+	/** Novo token da mesma sessão; recusa token revogado e sessão com mais de 30 dias. */
 	async renovarToken(token: string): Promise<string> {
 		const payload = this.validarToken(token);
 		const usuario = await this.authRepository.buscarUsuarioPorIdSimples(payload.userId);
 
-		if (!usuario) {
-			throw new Error("Usuário não encontrado");
+		if (!usuario || !tokenDaVersaoAtual(payload, usuario)) {
+			throw new Error("Token inválido");
 		}
 
-		return this.gerarToken(usuario);
+		const sessao = payload.sessao ?? payload.iat;
+		if (Math.floor(Date.now() / 1000) - sessao > SESSAO_MAXIMA_SEGUNDOS) {
+			throw new Error("Token inválido");
+		}
+
+		return this.gerarToken(usuario, sessao);
+	}
+
+	/** Logout: invalida todos os tokens já emitidos para o usuário (em qualquer dispositivo). */
+	async revogarTokens(userId: string): Promise<void> {
+		await this.authRepository.incrementarVersaoToken(userId);
 	}
 
 	async buscarDadosUsuario(userId: string) {

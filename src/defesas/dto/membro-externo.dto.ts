@@ -1,4 +1,5 @@
-import { IsInt, IsOptional, IsString } from "class-validator";
+import { Type } from "class-transformer";
+import { IsEmail, IsInt, IsObject, IsOptional, IsString, MaxLength, ValidateNested } from "class-validator";
 
 export class DadosDocenteExternoDto {
 	@IsOptional()
@@ -10,10 +11,12 @@ export class DadosDocenteExternoDto {
 	nome?: string;
 
 	@IsOptional()
-	@IsString()
+	@IsEmail()
+	@MaxLength(255)
 	email?: string;
 
 	@IsOptional()
+	@IsInt()
 	siape?: number;
 
 	@IsOptional()
@@ -34,6 +37,10 @@ export class AdicionarMembroExternoDto {
 	@IsString()
 	data_hora_defesa?: string;
 
+	// Sem ValidateNested o objeto passava sem nenhuma validação (o whitelist não entra nele).
 	@IsOptional()
+	@IsObject()
+	@ValidateNested()
+	@Type(() => DadosDocenteExternoDto)
 	docente?: DadosDocenteExternoDto;
 }

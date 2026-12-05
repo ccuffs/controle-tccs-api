@@ -13,7 +13,9 @@ import {
 	Query,
 	Res,
 	UseGuards,
+	UseInterceptors,
 } from "@nestjs/common";
+import { SemDadosInternosDocenteInterceptor } from "../common/interceptors/sem-dados-internos-docente.interceptor";
 import type { Response } from "express";
 import { UsuarioAtual } from "../common/decorators/usuario-atual.decorator";
 import { RequerGrupo } from "../common/decorators/grupos.decorator";
@@ -31,17 +33,37 @@ import { CriarDefesaDto } from "./dto/criar-defesa.dto";
 import { GerenciarBancaDto } from "./dto/gerenciar-banca.dto";
 import { DefesasService } from "./defesas.service";
 import { FiltrosDefesas } from "./defesas.repository";
+import { EscopoCurso } from "../common/escopo-curso/escopo-curso";
 import { DocentesRepository } from "../docentes/docentes.repository";
+
+/** Junta os avisos (sem bloqueio) devolvidos ao agendar; undefined quando não há nenhum. */
+const juntarAvisos = (...avisos: (string | undefined)[]) => avisos.filter(Boolean).join(" ") || undefined;
 
 /** Porta de src/resources/defesa-resource.js + src/services/defesa-service.js. */
 @Controller("defesas")
 @UseGuards(JwtAuthGuard, PermissoesGuard)
+// Discente não recebe SIAPE nem id_usuario dos docentes.
+@UseInterceptors(SemDadosInternosDocenteInterceptor)
 export class DefesasController {
 	constructor(
 		private readonly defesasService: DefesasService,
 		private readonly permissoesService: PermissoesService,
 		private readonly docentesRepository: DocentesRepository,
 	) {}
+
+	/** Agendamento pelo discente: orientador do TCC e avaliadores com convite de banca aceito na fase. */
+	private async exigirBancaDoDiscente(dados: AgendarDefesaDto): Promise<void> {
+		const idTcc = Number(dados.id_tcc);
+		const orientador = await this.permissoesService.codigoOrientadorDoTcc(idTcc);
+		if (!orientador || dados.codigo_orientador !== orientador) {
+			throw new HttpException({ message: "Permissão negada: o orientador informado não é o orientador do TCC" }, 403);
+		}
+		const aceitos = await this.permissoesService.bancaAceitaDoTcc(idTcc, Number(dados.fase));
+		const membros = Array.isArray(dados.membros_banca) ? dados.membros_banca.map(String) : [];
+		if (new Set(membros).size !== membros.length || membros.some((m) => m === orientador || !aceitos.includes(m))) {
+			throw new HttpException({ message: "Permissão negada: a banca precisa ser formada por docentes que aceitaram o convite" }, 403);
+		}
+	}
 
 	/** Verifica propriedade do TCC; lança 403 se o discente não for dono. */
 	private async exigirPropriedadeTcc(idTcc: number, userId: string): Promise<void> {
@@ -55,7 +77,18 @@ export class DefesasController {
 		}
 	}
 
+	/**
+	 * Notas e avaliação da defesa: a coordenação (no próprio curso) ou o orientador principal do TCC,
+	 * que registra as notas de toda a banca (os demais membros só consultam).
+	 */
+	private async exigirCoordenacaoOuOrientador(idTcc: number, userId: string): Promise<void> {
+		if (await this.permissoesService.ehCoordenacaoOuAdmin(userId)) return;
+		if (await this.permissoesService.orientadorPrincipalDoTcc(userId, idTcc)) return;
+		throw new HttpException({ message: "Permissão negada: só o orientador do TCC ou a coordenação podem registrar a avaliação" }, 403);
+	}
+
 	@Get()
+	@EscopoCurso({ tcc: ["query.id_tcc"], consultaPorCurso: true })
 	@RequerPermissao(Permissoes.TRABALHO_CONCLUSAO.VISUALIZAR, Permissoes.TRABALHO_CONCLUSAO.VISUALIZAR_TODOS)
 	async retornaTodasDefesas(@Query() query: FiltrosDefesas, @UsuarioAtual() usuario: UsuarioEntity) {
 		const temPermissaoTotal = await this.permissoesService.usuarioTemPermissaoId(
@@ -84,14 +117,17 @@ export class DefesasController {
 	}
 
 	@Get("tcc/:id_tcc")
+	@EscopoCurso({ tcc: ["params.id_tcc"] })
 	@RequerPermissao(Permissoes.TRABALHO_CONCLUSAO.VISUALIZAR, Permissoes.TRABALHO_CONCLUSAO.VISUALIZAR_TODOS)
 	async retornaDefesasPorTcc(@Param("id_tcc") idTcc: string, @UsuarioAtual() usuario: UsuarioEntity) {
-		const temPermissaoTotal = await this.permissoesService.usuarioTemPermissaoId(
+		// Equipe: coordenação só nos próprios cursos (administrador em todos) e orientador/coorientadores do TCC.
+		const liberado = await this.permissoesService.podeVerTccDaEquipe(
 			usuario.id as string,
+			Number(idTcc),
 			Permissoes.TRABALHO_CONCLUSAO.VISUALIZAR_TODOS,
 		);
 
-		if (!temPermissaoTotal) {
+		if (!liberado) {
 			await this.exigirPropriedadeTcc(Number(idTcc), usuario.id as string);
 		}
 
@@ -101,29 +137,42 @@ export class DefesasController {
 
 	/** Agendar defesa: coordenadores, admins e o próprio estudante dono do TCC. */
 	@Post("agendar")
+	@EscopoCurso({ tcc: ["body.id_tcc"] })
 	@HttpCode(HttpStatus.CREATED)
 	@UseGuards(GruposGuard)
 	@RequerGrupo(Permissoes.GRUPOS.PROFESSOR_CCR, Permissoes.GRUPOS.ADMIN, Permissoes.GRUPOS.ESTUDANTE)
 	@RequerPermissao(Permissoes.TRABALHO_CONCLUSAO.CRIAR)
 	async agendarDefesa(@Body() dados: AgendarDefesaDto, @UsuarioAtual() usuario: UsuarioEntity) {
-		// Estudantes só podem agendar a defesa do próprio TCC
-		const grupos = await this.permissoesService.buscarGruposDoUsuario(usuario.id as string);
-		const ehApenasEstudante = grupos.every(
-			(g) => g.id === Permissoes.GRUPOS.ESTUDANTE,
-		);
-		if (ehApenasEstudante && dados.id_tcc) {
-			await this.exigirPropriedadeTcc(dados.id_tcc, usuario.id as string);
+		// Fora da coordenação (o grupo restante é o estudante, mesmo que tenha outro grupo junto): só o
+		// próprio TCC, com o orientador do TCC e os dois avaliadores que aceitaram o convite de banca
+		// da fase. Sem isso, o discente poria qualquer docente na banca e apagaria a disponibilidade dele.
+		const coordenacao = await this.permissoesService.ehCoordenacaoOuAdmin(usuario.id as string);
+		if (!coordenacao) {
+			if (!Number.isInteger(Number(dados.id_tcc))) {
+				throw new HttpException({ message: "Parâmetros inválidos" }, 400);
+			}
+			await this.exigirPropriedadeTcc(Number(dados.id_tcc), usuario.id as string);
+			await this.exigirBancaDoDiscente(dados);
 		}
+		// Data passada: 400 fora da coordenação, aviso para a coordenação (antes de gravar).
+		const avisoPassado =
+			dados.data && dados.hora
+				? this.defesasService.verificarDataPassada(`${String(dados.data).slice(0, 10)}T${String(dados.hora).slice(0, 5)}`, coordenacao)
+				: undefined;
 		const resultado = await this.defesasService.agendarDefesa(dados);
+		const avisoJanela = await this.defesasService.verificarJanela(Number(dados.id_tcc), Number(dados.fase), String(dados.data).slice(0, 10));
+		const aviso = juntarAvisos(avisoPassado, avisoJanela);
 		return {
 			message: "Defesa agendada com sucesso",
 			horarioAnteriorRemovido: resultado.horarioAnteriorRemovido,
 			horarioPosteriorRemovido: resultado.horarioPosteriorRemovido,
+			...(aviso ? { aviso } : {}),
 		};
 	}
 
 	/** Criar defesa: apenas coordenadores e admins. */
 	@Post()
+	@EscopoCurso({ tcc: ["body.formData.id_tcc"] })
 	@HttpCode(HttpStatus.CREATED)
 	@UseGuards(GruposGuard)
 	@RequerGrupo(Permissoes.GRUPOS.PROFESSOR_CCR, Permissoes.GRUPOS.ADMIN)
@@ -135,26 +184,59 @@ export class DefesasController {
 
 	/** Gerenciar banca: apenas orientadores, coordenadores e admins. */
 	@Post("gerenciar-banca")
+	@EscopoCurso({ tcc: ["body.id_tcc"] })
 	@UseGuards(GruposGuard)
 	@RequerGrupo(Permissoes.GRUPOS.ORIENTADOR, Permissoes.GRUPOS.PROFESSOR_CCR, Permissoes.GRUPOS.ADMIN)
 	@RequerPermissao(Permissoes.TRABALHO_CONCLUSAO.CRIAR, Permissoes.TRABALHO_CONCLUSAO.EDITAR)
-	async gerenciarBancaDefesa(@Body() dados: GerenciarBancaDto) {
-		const resultado = await this.defesasService.gerenciarBancaDefesa(dados);
+	async gerenciarBancaDefesa(@Body() dados: GerenciarBancaDto, @UsuarioAtual() usuario: UsuarioEntity) {
+		// Fora da coordenação, só o orientador do TCC agenda ou altera a banca, a data e o local.
+		const coordenacao = await this.permissoesService.ehCoordenacaoOuAdmin(usuario.id as string);
+		if (!coordenacao) {
+			if (!(await this.permissoesService.orientadorPrincipalDoTcc(usuario.id as string, Number(dados.id_tcc)))) {
+				throw new HttpException({ message: "Permissão negada: só o orientador do TCC ou a coordenação podem alterar a banca" }, 403);
+			}
+		}
+		// Data passada e data fora do período de defesas só são verificadas quando a data (ou a hora,
+		// no caso da data passada) muda: não ao cancelar nem ao mexer só na banca ou no local de uma
+		// defesa já marcada. "AAAA-MM-DDTHH:MM", hora de parede gravada como UTC.
+		const novaDataHora = dados.data_hora_defesa ? String(dados.data_hora_defesa).slice(0, 16) : null;
+		const dataHoraAnterior = novaDataHora
+			? (await this.defesasService.obterDefesasPorTcc(Number(dados.id_tcc)))
+					.find((d) => Number(d.fase) === Number(dados.fase) && d.data_defesa)
+					?.data_defesa?.toISOString()
+					.slice(0, 16)
+			: undefined;
+		const avisoPassado =
+			novaDataHora && novaDataHora !== dataHoraAnterior ? this.defesasService.verificarDataPassada(novaDataHora, coordenacao) : undefined;
+		const resultado = await this.defesasService.gerenciarBancaDefesa(dados, coordenacao ? "coordenacao" : "orientador");
+		const novaData = novaDataHora?.slice(0, 10);
+		const avisoJanela =
+			novaData && novaData !== dataHoraAnterior?.slice(0, 10)
+				? await this.defesasService.verificarJanela(Number(dados.id_tcc), Number(dados.fase), novaData)
+				: undefined;
+		const aviso = juntarAvisos(avisoPassado, avisoJanela);
 		return {
 			message: "Banca de defesa gerenciada com sucesso",
 			membros_adicionados: resultado.membros_adicionados,
 			membros_removidos: resultado.membros_removidos,
 			orientador_incluido: resultado.orientador_incluido,
 			data_defesa_atualizada: resultado.data_defesa_atualizada,
+			...(aviso ? { aviso } : {}),
 		};
 	}
 
 	/** Registrar avaliação: apenas membros da banca, orientadores, coordenadores e admins. */
 	@Put("avaliacao/:id_tcc")
+	@EscopoCurso({ tcc: ["params.id_tcc"] })
 	@UseGuards(GruposGuard)
 	@RequerGrupo(Permissoes.GRUPOS.BANCA, Permissoes.GRUPOS.ORIENTADOR, Permissoes.GRUPOS.PROFESSOR_CCR, Permissoes.GRUPOS.ADMIN)
 	@RequerPermissao(Permissoes.TRABALHO_CONCLUSAO.EDITAR)
-	async registraAvaliacaoDefesa(@Param("id_tcc") idTcc: string, @Body("avaliacao") avaliacao: number) {
+	async registraAvaliacaoDefesa(
+		@Param("id_tcc") idTcc: string,
+		@Body("avaliacao") avaliacao: number,
+		@UsuarioAtual() usuario: UsuarioEntity,
+	) {
+		await this.exigirCoordenacaoOuOrientador(Number(idTcc), usuario.id as string);
 		const sucesso = await this.defesasService.registrarAvaliacaoDefesa(Number(idTcc), avaliacao);
 
 		if (!sucesso) {
@@ -166,6 +248,7 @@ export class DefesasController {
 
 	/** Atualizar defesa (nota de membro): apenas membros da banca, orientadores, coordenadores e admins. */
 	@Put(":id_tcc/:membro_banca")
+	@EscopoCurso({ tcc: ["params.id_tcc"] })
 	@UseGuards(GruposGuard)
 	@RequerGrupo(Permissoes.GRUPOS.BANCA, Permissoes.GRUPOS.ORIENTADOR, Permissoes.GRUPOS.PROFESSOR_CCR, Permissoes.GRUPOS.ADMIN)
 	@RequerPermissao(Permissoes.TRABALHO_CONCLUSAO.EDITAR)
@@ -173,7 +256,9 @@ export class DefesasController {
 		@Param("id_tcc") idTcc: string,
 		@Param("membro_banca") membroBanca: string,
 		@Body("formData") formData: AtualizarDefesaDto,
+		@UsuarioAtual() usuario: UsuarioEntity,
 	) {
+		await this.exigirCoordenacaoOuOrientador(Number(idTcc), usuario.id as string);
 		const sucesso = await this.defesasService.atualizarDefesa(Number(idTcc), membroBanca, formData);
 
 		if (!sucesso) {
@@ -185,6 +270,7 @@ export class DefesasController {
 
 	/** Deletar defesa: apenas coordenadores e admins. */
 	@Delete(":id_tcc/:membro_banca/:fase")
+	@EscopoCurso({ tcc: ["params.id_tcc"] })
 	@UseGuards(GruposGuard)
 	@RequerGrupo(Permissoes.GRUPOS.PROFESSOR_CCR, Permissoes.GRUPOS.ADMIN)
 	@RequerPermissao(Permissoes.TRABALHO_CONCLUSAO.DELETAR)
@@ -199,6 +285,7 @@ export class DefesasController {
 	}
 
 	@Post("membro-externo")
+	@EscopoCurso({ tcc: ["body.id_tcc"] })
 	@HttpCode(HttpStatus.CREATED)
 	@UseGuards(GruposGuard)
 	@RequerGrupo(Permissoes.GRUPOS.ORIENTADOR, Permissoes.GRUPOS.PROFESSOR_CCR, Permissoes.GRUPOS.ADMIN)
@@ -208,6 +295,7 @@ export class DefesasController {
 	}
 
 	@Get("ata/:id_tcc/:fase")
+	@EscopoCurso({ tcc: ["params.id_tcc"] })
 	@RequerPermissao(Permissoes.TRABALHO_CONCLUSAO.VISUALIZAR, Permissoes.TRABALHO_CONCLUSAO.VISUALIZAR_TODOS)
 	@Header("Content-Type", "text/html; charset=utf-8")
 	async gerarAtaDefesa(
@@ -217,28 +305,33 @@ export class DefesasController {
 		@Res() res: Response,
 		@UsuarioAtual() usuario: UsuarioEntity,
 	) {
-		const temPermissaoTotal = await this.permissoesService.usuarioTemPermissaoId(
+		// Equipe (coordenação nos próprios cursos, orientador/coorientadores do TCC) ou o discente dono.
+		const liberado = await this.permissoesService.podeVerTccDaEquipe(
 			usuario.id as string,
+			Number(idTcc),
 			Permissoes.TRABALHO_CONCLUSAO.VISUALIZAR_TODOS,
 		);
 
-		if (!temPermissaoTotal) {
+		if (!liberado) {
 			await this.exigirPropriedadeTcc(Number(idTcc), usuario.id as string);
 		}
 
-		const html = await this.defesasService.gerarAtaDefesa(Number(idTcc), Number(fase), local || "");
+		const html = await this.defesasService.gerarAtaDefesa(Number(idTcc), Number(fase), local);
 		res.send(html);
 	}
 
 	@Get("externos/tcc/:id_tcc")
+	@EscopoCurso({ tcc: ["params.id_tcc"] })
 	@RequerPermissao(Permissoes.TRABALHO_CONCLUSAO.VISUALIZAR, Permissoes.TRABALHO_CONCLUSAO.VISUALIZAR_TODOS)
 	async listarMembrosExternosTcc(@Param("id_tcc") idTcc: string, @UsuarioAtual() usuario: UsuarioEntity) {
-		const temPermissaoTotal = await this.permissoesService.usuarioTemPermissaoId(
+		// Equipe (coordenação nos próprios cursos, orientador/coorientadores do TCC) ou o discente dono.
+		const liberado = await this.permissoesService.podeVerTccDaEquipe(
 			usuario.id as string,
+			Number(idTcc),
 			Permissoes.TRABALHO_CONCLUSAO.VISUALIZAR_TODOS,
 		);
 
-		if (!temPermissaoTotal) {
+		if (!liberado) {
 			await this.exigirPropriedadeTcc(Number(idTcc), usuario.id as string);
 		}
 
@@ -247,6 +340,7 @@ export class DefesasController {
 	}
 
 	@Delete("externo/:id_tcc/:codigo_docente/:fase")
+	@EscopoCurso({ tcc: ["params.id_tcc"] })
 	@UseGuards(GruposGuard)
 	@RequerGrupo(Permissoes.GRUPOS.ORIENTADOR, Permissoes.GRUPOS.PROFESSOR_CCR, Permissoes.GRUPOS.ADMIN)
 	async removerMembroExterno(

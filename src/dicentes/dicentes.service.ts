@@ -1,14 +1,23 @@
 import { HttpException, Injectable } from "@nestjs/common";
 import { InjectConnection, InjectModel } from "@nestjs/sequelize";
-import { Sequelize } from "sequelize";
+import { QueryTypes, Sequelize, Transaction } from "sequelize";
 import { DicenteEntity, OrientacaoEntity, TrabalhoConclusaoEntity } from "../database/entities";
+import { OrientacoesRepository } from "../orientacoes/orientacoes.repository";
 import { Permissoes } from "../permissoes/permissoes.enum";
 import { PermissoesService } from "../permissoes/permissoes.service";
 import { AtualizarDicenteDto } from "./dto/atualizar-dicente.dto";
 import { CriarDicenteDto } from "./dto/criar-dicente.dto";
+import { CriarOrientacaoDicenteDto } from "./dto/criar-orientacao-dicente.dto";
 import { DicentesRepository, FiltrosTcc } from "./dicentes.repository";
 import { DicenteExtraidoPdf, PdfDicentesService } from "./pdf-dicentes.service";
-import { LdapDicentesService } from "./ldap-dicentes.service";
+import {
+	ProvisionamentoUsuarioService,
+	RespostaUsuario,
+	respostaUsuario,
+} from "../usuarios/provisionamento-usuario.service";
+
+/** Situação do usuário e, no cadastro, o nome como foi gravado (grafia de nome próprio). */
+export type ResultadoUsuarioDicente = RespostaUsuario & { nome?: string };
 
 export interface OrientacaoDataPdf {
 	ano: number;
@@ -38,7 +47,8 @@ export class DicentesService {
 		private readonly dicentesRepository: DicentesRepository,
 		private readonly permissoesService: PermissoesService,
 		private readonly pdfDicentesService: PdfDicentesService,
-		private readonly ldapDicentesService: LdapDicentesService,
+		private readonly provisionamento: ProvisionamentoUsuarioService,
+		private readonly orientacoesRepository: OrientacoesRepository,
 		@InjectConnection() private readonly sequelize: Sequelize,
 		@InjectModel(DicenteEntity)
 		private readonly dicenteModel: typeof DicenteEntity,
@@ -49,8 +59,8 @@ export class DicentesService {
 	) {}
 
 	obterTodosDicentes(filtros: FiltrosTcc): Promise<DicenteEntity[]> {
-		const { ano, semestre, fase, id_curso, etapa } = filtros;
-		if (ano || semestre || fase || id_curso || etapa) {
+		const { ano, semestre, fase, id_curso, etapa, desde_ano } = filtros;
+		if (ano || semestre || fase || id_curso || etapa || desde_ano) {
 			return this.dicentesRepository.obterDicentesComFiltrosTcc(filtros);
 		}
 		return this.dicentesRepository.obterTodosDicentes();
@@ -64,14 +74,65 @@ export class DicentesService {
 		return this.dicentesRepository.obterDicentePorUsuario(idUsuario);
 	}
 
-	async criarDicente(dados: CriarDicenteDto): Promise<void> {
+	/** Cria o discente e, na mesma transação, o usuário (grupo ESTUDANTE) com o ID UFFS
+	 * informado, do e-mail institucional ou do LDAP. Sem ID, cadastra mesmo assim. */
+	async criarDicente(dados: CriarDicenteDto): Promise<ResultadoUsuarioDicente> {
 		const dicenteExiste = await this.dicentesRepository.verificarDicenteExiste(dados.matricula);
 
 		if (dicenteExiste) {
 			throw new HttpException({ message: "Já existe um dicente com esta matrícula" }, 400);
 		}
 
-		await this.dicentesRepository.criarDicente(dados);
+		const { dicente, resultado } = await this.sequelize.transaction(async (transaction) => {
+			const dicente = await this.dicenteModel.create(
+				{ matricula: dados.matricula, nome: dados.nome, email: dados.email } as Partial<DicenteEntity>,
+				{ transaction },
+			);
+			const resultado = await this.provisionamento.garantirAcessoDiscente(
+				dicente,
+				Permissoes.GRUPOS.ESTUDANTE,
+				dados.id_curso,
+				transaction,
+				dados.id_usuario,
+			);
+			return { dicente, resultado };
+		});
+		return { ...respostaUsuario(resultado), nome: dicente.nome };
+	}
+
+	/**
+	 * Completa o usuário na edição: sem usuário, usa o ID informado ou tenta obtê-lo de novo
+	 * (e-mail/LDAP), vinculando só se o LDAP o confirmar; com usuário, só garante grupo e curso.
+	 */
+	private async completarUsuario(matricula: string, idUsuario?: string, idCurso?: number): Promise<ResultadoUsuarioDicente> {
+		const resultado = await this.sequelize.transaction(async (transaction) => {
+			const dicente = await this.dicenteModel.findByPk(matricula, { transaction });
+			if (!dicente) return null;
+			return this.provisionamento.garantirAcessoDiscente(
+				dicente,
+				Permissoes.GRUPOS.ESTUDANTE,
+				idCurso,
+				transaction,
+				idUsuario,
+			);
+		});
+		return resultado ? respostaUsuario(resultado) : { id_usuario: null };
+	}
+
+	/** Vincula o usuário na importação por PDF sem nunca bloquear a importação (savepoint). */
+	private async vincularUsuarioImportacao(
+		dicente: DicenteEntity,
+		idCurso: number,
+		transaction: Transaction,
+	): Promise<string | null> {
+		try {
+			const resultado = await this.sequelize.transaction({ transaction }, (t) =>
+				this.provisionamento.garantirAcessoDiscente(dicente, Permissoes.GRUPOS.ESTUDANTE, idCurso, t),
+			);
+			return resultado.id;
+		} catch {
+			return null;
+		}
 	}
 
 	/** Porta de `atualizaDicente`: dicente editando os próprios dados só pode alterar o email. */
@@ -79,7 +140,7 @@ export class DicentesService {
 		idUsuarioAutenticado: string,
 		matriculaParam: string | undefined,
 		formData: AtualizarDicenteDto,
-	): Promise<void> {
+	): Promise<ResultadoUsuarioDicente | void> {
 		const matricula = matriculaParam || formData.matricula;
 		if (!matricula) {
 			throw new HttpException({ message: "Dicente não encontrado" }, 404);
@@ -97,8 +158,9 @@ export class DicentesService {
 			return;
 		}
 
-		const permissoesUsuario = await this.permissoesService.buscarPermissoesDoUsuario(idUsuarioAutenticado);
-		const temPermissao = permissoesUsuario.some((permissao) => permissao.id === Permissoes.DICENTE.EDITAR);
+		// Dados de outro discente: só a coordenação (no próprio curso, pelo EscopoCursoGuard) e o
+		// administrador. DICENTE.EDITAR não basta: o grupo estudante também a tem.
+		const temPermissao = await this.permissoesService.ehCoordenacaoOuAdmin(idUsuarioAutenticado);
 
 		if (!temPermissao) {
 			throw new HttpException(
@@ -107,14 +169,70 @@ export class DicentesService {
 			);
 		}
 
-		const sucesso = await this.dicentesRepository.atualizarDicente(matricula, formData);
+		const { id_usuario: idUsuario, id_curso: idCurso, ...dados } = formData;
+		const sucesso = await this.dicentesRepository.atualizarDicente(matricula, dados);
 		if (!sucesso) {
 			throw new HttpException({ message: "Dicente não encontrado" }, 404);
 		}
+		return this.completarUsuario(matricula, idUsuario, idCurso);
 	}
 
-	deletarDicente(matricula: string): Promise<boolean> {
-		return this.dicentesRepository.deletarDicente(matricula);
+	async deletarDicente(matricula: string): Promise<boolean> {
+		// Os TCCs referenciam o discente: em vez do erro do banco, explica por que não remove.
+		const tccs = await this.dicentesRepository.contarTrabalhosDoDicente(matricula);
+		if (tccs > 0) {
+			throw new HttpException(
+				{ message: `Não é possível remover: o discente tem ${tccs} ${tccs === 1 ? "TCC cadastrado" : "TCCs cadastrados"}.` },
+				409,
+			);
+		}
+		return this.sequelize.transaction(async (transaction) => {
+			const dicente = await this.dicenteModel.findByPk(matricula, { transaction });
+			if (!dicente) return false;
+			const idUsuario = dicente.id_usuario;
+			await dicente.destroy({ transaction });
+			if (idUsuario) await this.removerUsuarioSoDeDiscente(idUsuario, transaction);
+			return true;
+		});
+	}
+
+	/**
+	 * Remove o usuário do discente apagado quando ele não tem outro papel: só o grupo ESTUDANTE,
+	 * sem cadastro de docente e sem outro discente ligado a ele. Leva junto grupos e cursos.
+	 */
+	private async removerUsuarioSoDeDiscente(idUsuario: string, transaction: Transaction): Promise<void> {
+		const consultar = <T extends object>(sql: string) =>
+			this.sequelize.query<T>(sql, { replacements: { id: idUsuario }, transaction, type: QueryTypes.SELECT });
+		const grupos = await consultar<{ id_grupo: number }>("SELECT id_grupo FROM public.usuario_grupo WHERE id_usuario = :id");
+		if (grupos.some((g) => Number(g.id_grupo) !== Permissoes.GRUPOS.ESTUDANTE)) return;
+		const outros = await consultar<{ n: number }>(
+			"SELECT (SELECT count(*) FROM public.docente WHERE id_usuario = :id) + (SELECT count(*) FROM public.dicente WHERE id_usuario = :id) AS n",
+		);
+		if (Number(outros[0]?.n ?? 0) > 0) return;
+		for (const tabela of ["usuario_grupo", "usuario_curso"]) {
+			await this.sequelize.query(`DELETE FROM public.${tabela} WHERE id_usuario = :id`, { replacements: { id: idUsuario }, transaction });
+		}
+		await this.sequelize.query("DELETE FROM public.usuario WHERE id = :id", { replacements: { id: idUsuario }, transaction });
+	}
+
+	/**
+	 * Cria o TCC do período/fase e a orientação de um discente já cadastrado, reaproveitando
+	 * a regra da importação por PDF (TCC II reaproveita o TCC I; orientador principal).
+	 */
+	async criarOrientacao(matricula: string, dados: CriarOrientacaoDicenteDto): Promise<ResultadoInsercaoDetalhe> {
+		const dicente = await this.dicenteModel.findByPk(matricula);
+		if (!dicente) {
+			throw new HttpException({ message: "Dicente não encontrado" }, 404);
+		}
+		const resultado = await this.inserirMultiplosDicentesComOrientacao(
+			[{ matricula: Number(dicente.matricula), nome: dicente.nome, email: dicente.email }],
+			{ ...dados, orientador: true },
+		);
+		const detalhe = resultado.detalhes[resultado.detalhes.length - 1];
+		if (resultado.erros > 0) {
+			throw new HttpException({ message: `Não foi possível criar a orientação: ${detalhe?.erro ?? "erro desconhecido"}` }, 400);
+		}
+		return detalhe;
 	}
 
 	processarPDFDicentes(caminhoArquivo: string): Promise<DicenteExtraidoPdf[]> {
@@ -136,46 +254,19 @@ export class DicentesService {
 					transaction,
 				});
 
-				let dadosLdap = null;
-
 				if (!dicenteExistente) {
-					dadosLdap = await this.ldapDicentesService.buscarLdapECriarUsuario(
-						dicenteData.nome,
+					const novoDicente = await this.dicenteModel.create({ ...dicenteData } as unknown as Partial<DicenteEntity>, {
 						transaction,
-						orientacaoData.id_curso,
-					);
-
-					const dadosDicente: Record<string, unknown> = { ...dicenteData };
-
-					if (dadosLdap) {
-						dadosDicente.id_usuario = dadosLdap.uid;
-						if (dadosLdap.emailAlternativo) {
-							dadosDicente.email = dadosLdap.emailAlternativo;
-						}
-					}
-
-					await this.dicenteModel.create(dadosDicente as Partial<DicenteEntity>, { transaction });
+					});
+					const idUsuario = await this.vincularUsuarioImportacao(novoDicente, orientacaoData.id_curso, transaction);
 					resultados.detalhes.push({
 						matricula: dicenteData.matricula,
 						nome: dicenteData.nome,
-						status: dadosLdap ? "dicente_inserido_com_usuario" : "dicente_inserido",
+						status: idUsuario ? "dicente_inserido_com_usuario" : "dicente_inserido",
 					});
 				} else {
-					const existenteIdUsuario = dicenteExistente.get("id_usuario");
-					if (!existenteIdUsuario) {
-						dadosLdap = await this.ldapDicentesService.buscarLdapECriarUsuario(
-							dicenteData.nome,
-							transaction,
-							orientacaoData.id_curso,
-						);
-
-						if (dadosLdap) {
-							const emailAtualizado = dadosLdap.emailAlternativo || dicenteExistente.get("email");
-							await dicenteExistente.update(
-								{ id_usuario: dadosLdap.uid, email: emailAtualizado },
-								{ transaction },
-							);
-						}
+					if (!dicenteExistente.get("id_usuario")) {
+						await this.vincularUsuarioImportacao(dicenteExistente, orientacaoData.id_curso, transaction);
 					}
 
 					resultados.detalhes.push({
@@ -326,6 +417,15 @@ export class DicentesService {
 							} as Partial<OrientacaoEntity>,
 							{ transaction },
 						);
+						// Orientador principal: convite de orientação já aceito, para a jornada do
+						// discente seguir como num aceite normal (sem travar em "Aguardar aceite").
+						if (isOrientadorPrincipal) {
+							await this.orientacoesRepository.registrarOrientadorNosConvites(
+								tccId,
+								orientacaoData.codigo_docente,
+								transaction,
+							);
+						}
 
 						if (detalheExistente.status.includes("tcc_inserido")) {
 							detalheExistente.status = detalheExistente.status.replace(

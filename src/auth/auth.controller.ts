@@ -3,6 +3,7 @@ import { UsuarioEntity } from "../database/entities";
 import { UsuarioAtual } from "../common/decorators/usuario-atual.decorator";
 import { JwtAuthGuard } from "../common/guards/jwt-auth.guard";
 import { AuthService } from "./auth.service";
+import { LimiteLoginGuard } from "./limite-login.guard";
 import { LoginDto } from "./dto/login.dto";
 import { TokenDto } from "./dto/token.dto";
 
@@ -14,6 +15,7 @@ export class AuthController {
 	constructor(private readonly authService: AuthService) {}
 
 	@Post("login")
+	@UseGuards(LimiteLoginGuard)
 	async login(@Body() body: LoginDto) {
 		const { userId, senha } = body;
 
@@ -78,9 +80,11 @@ export class AuthController {
 		}
 	}
 
+	/** Invalida todos os tokens do usuário: o atual e os de outros dispositivos. */
 	@UseGuards(JwtAuthGuard)
 	@Post("logout")
-	async logout() {
+	async logout(@UsuarioAtual() usuario: UsuarioEntity) {
+		await this.authService.revogarTokens(usuario.id as string);
 		return { message: "Logout realizado com sucesso" };
 	}
 
@@ -93,7 +97,7 @@ export class AuthController {
 		}
 
 		try {
-			const payload = this.authService.validarToken(token);
+			const payload = await this.authService.validarTokenAtivo(token);
 			return {
 				message: "Token válido",
 				payload: {

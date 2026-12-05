@@ -5,6 +5,8 @@ import { CategoriaPermissaoEntity } from "./categoria-permissao.entity";
 import { ConviteEntity } from "./convite.entity";
 import { CursoEntity } from "./curso.entity";
 import { DatasDefesaTccEntity } from "./datas-defesa-tcc.entity";
+import { NotificacaoEntity } from "./notificacao.entity";
+import { PrazoEtapaTccEntity } from "./prazo-etapa-tcc.entity";
 import { DefesaEntity } from "./defesa.entity";
 import { DicenteEntity } from "./dicente.entity";
 import { DocenteCursoEntity } from "./docente-curso.entity";
@@ -42,6 +44,8 @@ export * from "./oferta-tcc.entity";
 export * from "./orientacao.entity";
 export * from "./orientador-curso.entity";
 export * from "./permissao.entity";
+export * from "./notificacao.entity";
+export * from "./prazo-etapa-tcc.entity";
 export * from "./tema-tcc.entity";
 export * from "./trabalho-conclusao.entity";
 export * from "./usuario-curso.entity";
@@ -69,6 +73,8 @@ export const ENTITIES = [
 	OrientacaoEntity,
 	OrientadorCursoEntity,
 	PermissaoEntity,
+	PrazoEtapaTccEntity,
+	NotificacaoEntity,
 	TemaTccEntity,
 	TrabalhoConclusaoEntity,
 	UsuarioCursoEntity,

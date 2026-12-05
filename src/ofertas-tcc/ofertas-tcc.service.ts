@@ -1,8 +1,17 @@
 import { HttpException, Injectable } from "@nestjs/common";
 import { AnoSemestreService } from "../ano-semestre/ano-semestre.service";
-import { OfertaTccEntity } from "../database/entities";
+import { ForeignKeyConstraintError } from "sequelize";
+import { hojeIso, marcosDaFase } from "../common/prazos-tcc";
+import { OfertaTccEntity, PrazoEtapaTccEntity } from "../database/entities";
 import { CriarOfertaTccDto } from "./dto/criar-oferta-tcc.dto";
+import { PrazoMarcoDto } from "./dto/salvar-prazos.dto";
 import { OfertaTccChave, OfertasTccRepository } from "./ofertas-tcc.repository";
+import { FiltrosPrazos, PrazosEtapaRepository } from "./prazos-etapa.repository";
+
+/** "1 TCC vinculado" / "49 TCCs vinculados". */
+function plural(n: number, singular: string, plural: string): string {
+	return `${n} ${n === 1 ? singular : plural}`;
+}
 
 export interface FiltrosOfertaTcc {
 	ano?: string;
@@ -16,6 +25,7 @@ export class OfertasTccService {
 	constructor(
 		private readonly ofertasTccRepository: OfertasTccRepository,
 		private readonly anoSemestreService: AnoSemestreService,
+		private readonly prazosEtapaRepository: PrazosEtapaRepository,
 	) {}
 
 	obterTodasOfertasTcc(filtros: FiltrosOfertaTcc): Promise<OfertaTccEntity[]> {
@@ -47,8 +57,29 @@ export class OfertasTccService {
 		if (ofertaExistente) {
 			throw new HttpException({ message: "Já existe uma oferta TCC para este período, curso e fase" }, 400);
 		}
+		if (dados.fase !== 1 && dados.fase !== 2) {
+			throw new HttpException({ message: "Dados inválidos: fase." }, 400);
+		}
+		const periodo = await this.anoSemestreService.buscarPeriodo(dados.ano, dados.semestre);
+		if (!periodo) {
+			throw new HttpException({ message: `O período ${dados.ano}/${dados.semestre} não está cadastrado.` }, 400);
+		}
+		// Período encerrado não recebe oferta nova (coordenação e administrador).
+		if (String(periodo.fim).slice(0, 10) < hojeIso()) {
+			throw new HttpException(
+				{ message: `O período ${dados.ano}/${dados.semestre} já terminou; não é possível abrir oferta.` },
+				400,
+			);
+		}
 
-		await this.ofertasTccRepository.criarOfertaTcc(dados);
+		try {
+			await this.ofertasTccRepository.criarOfertaTcc(chave);
+		} catch (erro) {
+			if (erro instanceof ForeignKeyConstraintError) {
+				throw new HttpException({ message: "Curso não encontrado" }, 400);
+			}
+			throw erro;
+		}
 	}
 
 	async atualizarOfertaTcc(chave: OfertaTccChave, dados: Partial<OfertaTccEntity>): Promise<boolean> {
@@ -62,10 +93,22 @@ export class OfertasTccService {
 		if (trabalhosVinculados > 0) {
 			throw new HttpException(
 				{
-					message: `Não é possível deletar esta oferta pois existem ${trabalhosVinculados} trabalho(s) de conclusão vinculado(s)`,
+					message: `Não é possível fechar a oferta: há ${plural(trabalhosVinculados, "TCC vinculado", "TCCs vinculados")}.`,
 				},
 				400,
 			);
+		}
+
+		const { docentes, disponibilidades } = await this.ofertasTccRepository.contarOutrosVinculos(chave);
+		if (docentes > 0 || disponibilidades > 0) {
+			const partes = [
+				docentes > 0 ? plural(docentes, "docente ofertado", "docentes ofertados") : "",
+				disponibilidades > 0 ? plural(disponibilidades, "disponibilidade de banca", "disponibilidades de banca") : "",
+			].filter(Boolean);
+			// Só disponibilidades: o particípio concorda com elas; com docentes (ou os dois), masculino.
+			const vinculado =
+				docentes > 0 ? (docentes + disponibilidades > 1 ? "vinculados" : "vinculado") : disponibilidades > 1 ? "vinculadas" : "vinculada";
+			throw new HttpException({ message: `Não é possível fechar a oferta: há ${partes.join(" e ")} ${vinculado}.` }, 400);
 		}
 
 		const deleted = await this.ofertasTccRepository.deletarOfertaTcc(chave);
@@ -80,7 +123,48 @@ export class OfertasTccService {
 		return this.ofertasTccRepository.buscarOfertasAtivas(anoAtual - 1);
 	}
 
-	obterUltimaOfertaTcc(): Promise<OfertaTccEntity | null> {
-		return this.ofertasTccRepository.buscarUltimaOfertaTcc();
+	/**
+	 * Última oferta até o período atual (do curso, se informado). Sem nenhuma até o período atual,
+	 * cai na mais recente que existir (comportamento anterior), para não deixar o front sem oferta.
+	 */
+	async obterUltimaOfertaTcc(idCurso?: number): Promise<OfertaTccEntity | null> {
+		const atual = await this.anoSemestreService.calcularAnoSemestreAtual();
+		const curso = idCurso && Number.isInteger(idCurso) ? idCurso : undefined;
+		return (
+			(await this.ofertasTccRepository.buscarUltimaOfertaTcc({ idCurso: curso, ate: atual })) ??
+			(await this.ofertasTccRepository.buscarUltimaOfertaTcc({ idCurso: curso }))
+		);
+	}
+
+	obterPrazos(filtros: FiltrosPrazos): Promise<PrazoEtapaTccEntity[]> {
+		return this.prazosEtapaRepository.buscar(filtros);
+	}
+
+	/**
+	 * Substitui os prazos da oferta. Cada marco precisa ser da fase e aparecer uma vez só; data
+	 * `null` remove o prazo. Os prazos só sinalizam atraso: datas fora do período são aceitas.
+	 */
+	async salvarPrazos(chave: OfertaTccChave, prazos: PrazoMarcoDto[]): Promise<PrazoEtapaTccEntity[]> {
+		if (!(await this.ofertasTccRepository.verificarOfertaExistente(chave))) {
+			throw new HttpException({ message: "Oferta TCC não encontrada" }, 404);
+		}
+		const validos = new Set(marcosDaFase(chave.fase).map((m) => m.marco));
+		const vistos = new Set<string>();
+		const gravar: { marco: string; data_limite: string }[] = [];
+		for (const p of prazos) {
+			if (!validos.has(p.marco as never) || vistos.has(p.marco)) {
+				throw new HttpException({ message: `Dados inválidos: marco ${p.marco}.` }, 400);
+			}
+			vistos.add(p.marco);
+			if (p.data_limite) {
+				const d = new Date(`${p.data_limite}T00:00:00Z`);
+				if (Number.isNaN(d.getTime()) || !d.toISOString().startsWith(p.data_limite)) {
+					throw new HttpException({ message: `Dados inválidos: data_limite de ${p.marco}.` }, 400);
+				}
+				gravar.push({ marco: p.marco, data_limite: p.data_limite });
+			}
+		}
+		await this.prazosEtapaRepository.substituir(chave, gravar);
+		return this.prazosEtapaRepository.buscar(chave);
 	}
 }

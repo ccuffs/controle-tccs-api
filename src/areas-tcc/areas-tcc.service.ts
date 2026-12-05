@@ -16,6 +16,13 @@ export class AreasTccService {
 		return this.areasTccRepository.obterAreasTccPorDocente(codigo);
 	}
 
+	/** Código do docente dono da área (null se a área não existir). */
+	async obterDonoDaArea(id: number): Promise<string | null> {
+		if (!Number.isInteger(id)) return null;
+		const area = await this.areasTccRepository.obterAreaTccPorId(id);
+		return area?.codigo_docente ?? null;
+	}
+
 	criarAreaTcc(dados: CriarAreaTccDto): Promise<AreaTccEntity> {
 		return this.areasTccRepository.criarAreaTcc(dados);
 	}

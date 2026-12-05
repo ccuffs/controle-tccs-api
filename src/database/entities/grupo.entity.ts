@@ -34,6 +34,14 @@ export class GrupoEntity extends Model {
 	@Column(DataType.INTEGER)
 	declare sistema: number;
 
+	/** Login de quem criou a linha (ou "db:<usuário>"); preenchido pelo trigger registrar_autor_alteracao. */
+	@Column({ type: DataType.STRING(100), allowNull: true })
+	declare createdBy: string | null;
+
+	/** Login de quem alterou a linha por último (ou "db:<usuário>"); preenchido pelo trigger. */
+	@Column({ type: DataType.STRING(100), allowNull: true })
+	declare updatedBy: string | null;
+
 	@BelongsToMany(() => PermissaoEntity, {
 		through: () => GrupoPermissaoEntity,
 		foreignKey: "id_grupo",

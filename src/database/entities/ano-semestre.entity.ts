@@ -27,6 +27,14 @@ export class AnoSemestreEntity extends Model {
 	@Column(DataType.BOOLEAN)
 	declare publicado: boolean | null;
 
+	/** Login de quem criou a linha (ou "db:<usuário>"); preenchido pelo trigger registrar_autor_alteracao. */
+	@Column({ type: DataType.STRING(100), allowNull: true })
+	declare createdBy: string | null;
+
+	/** Login de quem alterou a linha por último (ou "db:<usuário>"); preenchido pelo trigger. */
+	@Column({ type: DataType.STRING(100), allowNull: true })
+	declare updatedBy: string | null;
+
 	@HasMany(() => DocenteOfertaEntity, {
 		foreignKey: "ano",
 		sourceKey: "ano",
