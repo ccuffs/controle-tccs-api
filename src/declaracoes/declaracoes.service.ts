@@ -81,8 +81,8 @@ export class DeclaracoesService {
 		return { declaracoes, anosDisponiveis, semestresDisponiveis, total: declaracoes.length };
 	}
 
-	async gerarDeclaracao(idUsuario: string, idTcc: number, tipoParticipacao: string): Promise<string> {
-		const dadosDeclaracao = await this.declaracoesRepository.buscarDadosDeclaracao(idUsuario, idTcc, tipoParticipacao);
+	async gerarDeclaracao(idUsuario: string, idTcc: number, tipoParticipacao: string, fase?: number): Promise<string> {
+		const dadosDeclaracao = await this.declaracoesRepository.buscarDadosDeclaracao(idUsuario, idTcc, tipoParticipacao, fase);
 
 		if (!dadosDeclaracao) {
 			throw new HttpException(

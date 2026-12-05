@@ -6,7 +6,7 @@ import { GruposGuard } from "../common/guards/grupos.guard";
 import { JwtAuthGuard } from "../common/guards/jwt-auth.guard";
 import { UsuarioEntity } from "../database/entities";
 import { Permissoes } from "../permissoes/permissoes.enum";
-import { aplicarDesde, periodoDesde } from "../common/periodo-desde";
+import { periodoDesde } from "../common/periodo-desde";
 import { FiltrosDeclaracoes } from "./declaracoes.repository";
 import { DeclaracoesService } from "./declaracoes.service";
 
@@ -20,17 +20,16 @@ interface FiltrosQuery {
 	desde_semestre?: string;
 }
 
-/** Filtros aplicados como where do TCC; "desde" entra como condição extra (Op.and). */
-function parseFiltros(query: FiltrosQuery) {
+/** Filtros das declarações; ano, semestre e "desde" valem para o período da defesa (ver o repositório). */
+function parseFiltros(query: FiltrosQuery): FiltrosDeclaracoes {
 	const { curso, ano, semestre, fase } = query;
-	const filtros: Record<string | symbol, unknown> = {
+	return {
 		...(curso && { id_curso: parseInt(curso, 10) }),
 		...(ano && { ano: parseInt(ano, 10) }),
 		...(semestre && { semestre: parseInt(semestre, 10) }),
 		...(fase && { fase: parseInt(fase, 10) }),
+		desde: periodoDesde(query.desde_ano, query.desde_semestre),
 	};
-	aplicarDesde(filtros, periodoDesde(query.desde_ano, query.desde_semestre));
-	return filtros as FiltrosDeclaracoes;
 }
 
 /** Porta de src/resources/declaracoes-resource.js + src/services/declaracoes-service.js. */
@@ -52,9 +51,16 @@ export class DeclaracoesController {
 		@UsuarioAtual() usuario: UsuarioEntity,
 		@Param("idTcc") idTcc: string,
 		@Param("tipoParticipacao") tipoParticipacao: string,
+		@Query("fase") fase: string | undefined,
 		@Res() res: Response,
 	) {
-		const html = await this.declaracoesService.gerarDeclaracao(usuario.id as string, Number(idTcc), tipoParticipacao);
+		const faseNum = fase !== undefined && fase !== "" ? parseInt(fase, 10) : undefined;
+		const html = await this.declaracoesService.gerarDeclaracao(
+			usuario.id as string,
+			Number(idTcc),
+			tipoParticipacao,
+			Number.isInteger(faseNum) ? faseNum : undefined,
+		);
 		res.send(html);
 	}
 

@@ -1,7 +1,9 @@
 import { Injectable } from "@nestjs/common";
 import { InjectModel } from "@nestjs/sequelize";
 import { Op } from "sequelize";
+import { atendeDesde, type PeriodoDesde } from "../common/periodo-desde";
 import {
+	AnoSemestreEntity,
 	ConviteEntity,
 	CursoEntity,
 	DefesaEntity,
@@ -11,11 +13,26 @@ import {
 	TrabalhoConclusaoEntity,
 } from "../database/entities";
 
+/**
+ * Filtros das declarações. Ano, semestre e "a partir de" valem para o período **da defesa**
+ * (ver `periodoDaDefesa`), não para o período atual do TCC: a mesma linha de TCC passa da fase 1
+ * para a fase 2 e muda de período, e a defesa do projeto continua sendo do período em que ocorreu.
+ */
 export interface FiltrosDeclaracoes {
 	ano?: number;
 	semestre?: number;
 	id_curso?: number;
 	fase?: number;
+	desde?: PeriodoDesde | null;
+}
+
+interface Periodo {
+	ano: number;
+	semestre: number;
+}
+
+interface PeriodoLetivo extends Periodo {
+	inicio: number;
 }
 
 export interface DadosDeclaracao {
@@ -59,6 +76,19 @@ export interface DadosDeclaracaoTabela {
 
 const DOCENTE_ATTRS = ["codigo", "email", "nome", "sala", "siape", "id_usuario", "externo"];
 
+/** Where do TCC: só o curso. Os filtros de período são aplicados depois, sobre o período da defesa. */
+function whereTcc(filtros: FiltrosDeclaracoes): Record<string, number> {
+	return filtros.id_curso !== undefined ? { id_curso: filtros.id_curso } : {};
+}
+
+function atendePeriodo(periodo: Periodo, filtros: FiltrosDeclaracoes): boolean {
+	return (
+		(filtros.ano === undefined || periodo.ano === filtros.ano) &&
+		(filtros.semestre === undefined || periodo.semestre === filtros.semestre) &&
+		atendeDesde(periodo, filtros.desde ?? null)
+	);
+}
+
 @Injectable()
 export class DeclaracoesRepository {
 	constructor(
@@ -68,14 +98,43 @@ export class DeclaracoesRepository {
 		private readonly conviteModel: typeof ConviteEntity,
 		@InjectModel(DefesaEntity)
 		private readonly defesaModel: typeof DefesaEntity,
+		@InjectModel(AnoSemestreEntity)
+		private readonly anoSemestreModel: typeof AnoSemestreEntity,
 	) {}
+
+	/** Períodos letivos cadastrados, do mais recente ao mais antigo. */
+	private async carregarPeriodos(): Promise<PeriodoLetivo[]> {
+		const periodos = await this.anoSemestreModel.findAll({ attributes: ["ano", "semestre", "inicio"] });
+		return periodos
+			.map((p) => ({ ano: p.ano, semestre: p.semestre, inicio: new Date(p.inicio).getTime() }))
+			.sort((a, b) => b.inicio - a.inicio);
+	}
+
+	/**
+	 * Período letivo em que a defesa ocorreu: o último que começou até a data da defesa (uma defesa
+	 * logo depois do fim do semestre, nas férias, ainda conta para ele). Sem data, ou sem período
+	 * cadastrado antes dela, vale o período do TCC.
+	 */
+	private periodoDaDefesa(
+		dataDefesa: Date | null | undefined,
+		tcc: { ano: number; semestre: number },
+		periodos: PeriodoLetivo[],
+	): Periodo {
+		if (dataDefesa) {
+			const instante = new Date(dataDefesa).getTime();
+			const periodo = periodos.find((p) => p.inicio <= instante);
+			if (periodo) return { ano: periodo.ano, semestre: periodo.semestre };
+		}
+		return { ano: tcc.ano, semestre: tcc.semestre };
+	}
 
 	/**
 	 * Lista declarações individuais apenas para estudantes já avaliados em banca
 	 * (`defesa.avaliacao` preenchida), nos papéis de orientador ou membro de banca.
 	 */
 	async buscarDeclaracoes(idUsuario: string, filtros: FiltrosDeclaracoes): Promise<DadosDeclaracao[]> {
-		const { fase, ...filtrosTrabalho } = filtros;
+		const { fase } = filtros;
+		const periodos = await this.carregarPeriodos();
 
 		const defesas = await this.defesaModel.findAll({
 			where: {
@@ -93,7 +152,7 @@ export class DeclaracoesRepository {
 				{
 					model: TrabalhoConclusaoEntity,
 					required: true,
-					where: filtrosTrabalho,
+					where: whereTcc(filtros),
 					include: [{ model: DicenteEntity, required: true, attributes: ["nome"] }],
 				},
 			],
@@ -110,12 +169,15 @@ export class DeclaracoesRepository {
 			const chave = `${tcc.id}_${tipoParticipacao}_${defesa.fase}`;
 
 			if (chaves.has(chave)) continue;
+
+			const periodo = this.periodoDaDefesa(defesa.data_defesa, tcc, periodos);
+			if (!atendePeriodo(periodo, filtros)) continue;
 			chaves.add(chave);
 
 			declaracoesUnicas.push({
 				id_tcc: tcc.id,
-				ano: tcc.ano,
-				semestre: tcc.semestre,
+				ano: periodo.ano,
+				semestre: periodo.semestre,
 				fase: defesa.fase,
 				titulo_tcc: tcc.titulo || "Sem título",
 				matricula: tcc.matricula,
@@ -188,10 +250,12 @@ export class DeclaracoesRepository {
 		return Array.from(semestresSet).sort((a, b) => a - b);
 	}
 
+	/** `fase` escolhe a defesa (TCC I ou TCC II); sem ela, vale a fase mais alta já avaliada. */
 	async buscarDadosDeclaracao(
 		idUsuario: string,
 		idTcc: number,
 		tipoParticipacao: string,
+		fase?: number,
 	): Promise<DadosDeclaracao | null> {
 		if (tipoParticipacao !== "orientacao" && tipoParticipacao !== "banca") {
 			return null;
@@ -204,6 +268,7 @@ export class DeclaracoesRepository {
 				id_tcc: idTcc,
 				orientador: foiOrientador,
 				avaliacao: { [Op.ne]: null },
+				...(fase !== undefined ? { fase } : {}),
 			},
 			include: [
 				{
@@ -243,11 +308,12 @@ export class DeclaracoesRepository {
 		const tcc = defesa.trabalhoConclusao!;
 		const curso = tcc.curso!;
 		const docente = defesa.membroBanca!;
+		const periodo = this.periodoDaDefesa(defesa.data_defesa, tcc, await this.carregarPeriodos());
 
 		return {
 			id_tcc: tcc.id,
-			ano: tcc.ano,
-			semestre: tcc.semestre,
+			ano: periodo.ano,
+			semestre: periodo.semestre,
 			fase: defesa.fase,
 			titulo_tcc: tcc.titulo || "Sem título",
 			nome_dicente: tcc.dicente!.nome,
@@ -264,14 +330,12 @@ export class DeclaracoesRepository {
 	}
 
 	async buscarDeclaracoesExternas(idUsuarioOrientador: string, filtros: FiltrosDeclaracoes): Promise<DadosDeclaracao[]> {
-		const filtrosTrabalho = { ...filtros };
-
 		const orientacoes = await this.orientacaoModel.findAll({
 			include: [
 				{
 					model: TrabalhoConclusaoEntity,
 					required: true,
-					where: filtrosTrabalho,
+					where: whereTcc(filtros),
 					include: [{ model: DicenteEntity, required: true, attributes: ["nome"] }],
 				},
 				{ model: DocenteEntity, required: true, where: { id_usuario: idUsuarioOrientador }, attributes: ["codigo"] },
@@ -283,7 +347,8 @@ export class DeclaracoesRepository {
 
 		if (idTccs.length === 0) return [];
 
-		const { fase, ...filtrosTcc } = filtrosTrabalho;
+		const { fase } = filtros;
+		const periodos = await this.carregarPeriodos();
 
 		const defesasExternas = await this.defesaModel.findAll({
 			where: {
@@ -303,19 +368,22 @@ export class DeclaracoesRepository {
 				{
 					model: TrabalhoConclusaoEntity,
 					required: true,
-					where: filtrosTcc,
+					where: whereTcc(filtros),
 					include: [{ model: DicenteEntity, required: true, attributes: ["nome"] }],
 				},
 			],
 		});
 
-		return defesasExternas.map((d) => {
+		const declaracoes: DadosDeclaracao[] = [];
+		for (const d of defesasExternas) {
 			const tcc = d.trabalhoConclusao!;
 			const membro = d.membroBanca!;
-			return {
+			const periodo = this.periodoDaDefesa(d.data_defesa, tcc, periodos);
+			if (!atendePeriodo(periodo, filtros)) continue;
+			declaracoes.push({
 				id_tcc: tcc.id,
-				ano: tcc.ano,
-				semestre: tcc.semestre,
+				ano: periodo.ano,
+				semestre: periodo.semestre,
 				fase: d.fase,
 				titulo_tcc: tcc.titulo || "Sem título",
 				matricula: tcc.matricula,
@@ -327,8 +395,9 @@ export class DeclaracoesRepository {
 				externo: true,
 				foi_orientador: false,
 				tipo_participacao: "banca",
-			};
-		});
+			});
+		}
+		return declaracoes;
 	}
 
 	/**
@@ -341,9 +410,10 @@ export class DeclaracoesRepository {
 		foiOrientador: boolean,
 		filtros: FiltrosDeclaracoes,
 	): Promise<DadosDeclaracaoTabela | null> {
-		const { fase, ...filtrosTrabalho } = filtros;
+		const { fase } = filtros;
+		const periodos = await this.carregarPeriodos();
 
-		const defesas = await this.defesaModel.findAll({
+		const todas = await this.defesaModel.findAll({
 			where: {
 				orientador: foiOrientador,
 				avaliacao: { [Op.ne]: null },
@@ -360,7 +430,7 @@ export class DeclaracoesRepository {
 				{
 					model: TrabalhoConclusaoEntity,
 					required: true,
-					where: filtrosTrabalho,
+					where: whereTcc(filtros),
 					include: [
 						{ model: DicenteEntity, required: true, attributes: ["nome"] },
 						{
@@ -381,15 +451,22 @@ export class DeclaracoesRepository {
 			],
 		});
 
+		const defesas = todas
+			.map((defesa) => ({
+				defesa,
+				periodo: this.periodoDaDefesa(defesa.data_defesa, defesa.trabalhoConclusao!, periodos),
+			}))
+			.filter(({ periodo }) => atendePeriodo(periodo, filtros));
+
 		if (defesas.length === 0) return null;
 
-		const primeira = defesas[0]!;
+		const { defesa: primeira } = defesas[0]!;
 		const docente = primeira.membroBanca!;
 		const curso = primeira.trabalhoConclusao!.curso!;
 
 		const estudantesUnicos = new Map<string, DadosDeclaracaoTabela["estudantes"][number]>();
 
-		for (const defesa of defesas) {
+		for (const { defesa, periodo } of defesas) {
 			const tcc = defesa.trabalhoConclusao!;
 			const chave = `${tcc.id}_${defesa.fase}`;
 			if (estudantesUnicos.has(chave)) continue;
@@ -399,8 +476,8 @@ export class DeclaracoesRepository {
 				nome_dicente: tcc.dicente!.nome,
 				titulo_tcc: tcc.titulo || "Sem título",
 				fase: defesa.fase,
-				ano: tcc.ano,
-				semestre: tcc.semestre,
+				ano: periodo.ano,
+				semestre: periodo.semestre,
 				data_defesa: defesa.data_defesa,
 			});
 		}
@@ -472,11 +549,12 @@ export class DeclaracoesRepository {
 		const tcc = defesa.trabalhoConclusao!;
 		const curso = tcc.curso!;
 		const membro = defesa.membroBanca!;
+		const periodo = this.periodoDaDefesa(defesa.data_defesa, tcc, await this.carregarPeriodos());
 
 		return {
 			id_tcc: tcc.id,
-			ano: tcc.ano,
-			semestre: tcc.semestre,
+			ano: periodo.ano,
+			semestre: periodo.semestre,
 			fase: defesa.fase,
 			titulo_tcc: tcc.titulo || "Sem título",
 			nome_dicente: tcc.dicente!.nome,
