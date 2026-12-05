@@ -9,7 +9,7 @@ import { AtualizarDicenteDto } from "./dto/atualizar-dicente.dto";
 import { CriarDicenteDto } from "./dto/criar-dicente.dto";
 import { CriarOrientacaoDicenteDto } from "./dto/criar-orientacao-dicente.dto";
 import { DicentesRepository, FiltrosTcc } from "./dicentes.repository";
-import { DicenteExtraidoPdf, PdfDicentesService } from "./pdf-dicentes.service";
+import { DicenteExtraidoPdf, PdfDicentesService, ResultadoLeituraPdf } from "./pdf-dicentes.service";
 import {
 	ProvisionamentoUsuarioService,
 	RespostaUsuario,
@@ -235,7 +235,7 @@ export class DicentesService {
 		return detalhe;
 	}
 
-	processarPDFDicentes(caminhoArquivo: string): Promise<DicenteExtraidoPdf[]> {
+	processarPDFDicentes(caminhoArquivo: string): Promise<ResultadoLeituraPdf> {
 		return this.pdfDicentesService.processarPDFDicentes(caminhoArquivo);
 	}
 

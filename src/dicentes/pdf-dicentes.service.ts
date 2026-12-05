@@ -8,6 +8,15 @@ export interface DicenteExtraidoPdf {
 	email: string;
 }
 
+/** Discentes lidos do PDF e a quantidade que o próprio PDF declara ("Turma: 01 (45 alunos)"), quando houver. */
+export interface ResultadoLeituraPdf {
+	dicentes: DicenteExtraidoPdf[];
+	esperados: number | null;
+}
+
+/** Letras maiúsculas (com acento), espaços e os sinais que aparecem em nomes: hífen, apóstrofo e ponto. */
+const NOME = String.raw`\p{Lu}[\p{Lu}\p{M}\s'’.\-]*`;
+
 interface PdfTextItem {
 	str?: string;
 	transform?: number[];
@@ -16,30 +25,39 @@ interface PdfTextItem {
 /** Porta de `processarPDFDicentes` em src/services/dicente-service.js. */
 @Injectable()
 export class PdfDicentesService {
-	async processarPDFDicentes(caminhoArquivo: string): Promise<DicenteExtraidoPdf[]> {
+	async processarPDFDicentes(caminhoArquivo: string): Promise<ResultadoLeituraPdf> {
 		const dataBuffer = fs.readFileSync(caminhoArquivo);
 		const texto = await this.extrairTextoPdf(dataBuffer);
-		return this.extrairDicentesDoTexto(texto);
-	}
-
-	private async extrairTextoPdf(dataBuffer: Buffer): Promise<string> {
-		try {
-			const data = await pdfParse(dataBuffer);
-			if (data?.text?.trim()) {
-				return data.text;
-			}
-		} catch (error) {
-			console.warn(
-				"pdf-parse falhou ao ler PDF, tentando pdfjs tolerante:",
-				(error as Error).message,
-			);
-		}
-
-		return this.extrairTextoComPdfjs(dataBuffer);
+		return { dicentes: this.extrairDicentesDoTexto(texto), esperados: this.extrairQuantidadeDeclarada(texto) };
 	}
 
 	/**
-	 * Fallback tolerante para PDFs do SIGAA que falham com "bad XRef entry".
+	 * Lê com o pdfjs primeiro: ele é tolerante às listas do SIGAA e dá sempre o mesmo resultado.
+	 * O pdf-parse (pdf.js antigo embutido) falha de forma intermitente nesses PDFs com
+	 * "bad XRef entry", e a leitura mudava de uma importação para outra; ele fica só como reserva.
+	 */
+	private async extrairTextoPdf(dataBuffer: Buffer): Promise<string> {
+		try {
+			const texto = await this.extrairTextoComPdfjs(dataBuffer);
+			if (texto.trim()) {
+				return texto;
+			}
+		} catch (error) {
+			console.warn("pdfjs falhou ao ler PDF, tentando pdf-parse:", (error as Error).message);
+		}
+
+		const data = await pdfParse(dataBuffer);
+		return data?.text ?? "";
+	}
+
+	/** "Turma: 01 (45 alunos)" no cabeçalho da lista do SIGAA. */
+	private extrairQuantidadeDeclarada(texto: string): number | null {
+		const m = texto.match(/\((\d+)\s+alunos?\)/i);
+		return m ? parseInt(m[1], 10) : null;
+	}
+
+	/**
+	 * Extração com o pdfjs, reconstruindo as linhas pela posição dos itens de texto.
 	 */
 	private async extrairTextoComPdfjs(dataBuffer: Buffer): Promise<string> {
 		const pdfjs = await import("pdfjs-dist/legacy/build/pdf.mjs");
@@ -109,9 +127,9 @@ export class PdfDicentesService {
 			.filter((linha) => linha.length > 0);
 
 		// Formato pdf-parse: "NOME" + matrícula; próxima linha = índice numérico
-		const regexNomeMatricula = /^([A-ZÁÀÂÃÉÊÍÓÔÕÚÇ\s]+?)(\d{10,})$/;
+		const regexNomeMatricula = new RegExp(`^(${NOME}?)\\s*(\\d{10,})$`, "u");
 		// Formato pdfjs/SIGAA: índice + matrícula + "NOME" na mesma linha
-		const regexIndiceMatriculaNome = /^(\d{1,3})(\d{10})([A-ZÁÀÂÃÉÊÍÓÔÕÚÇ].+)$/;
+		const regexIndiceMatriculaNome = /^(\d{1,3})(\d{10})(\p{Lu}.+)$/u;
 
 		for (let i = 0; i < linhas.length; i++) {
 			const linha = linhas[i];

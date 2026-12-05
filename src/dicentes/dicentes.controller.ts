@@ -211,7 +211,7 @@ export class DicentesController {
 				);
 			}
 
-			const dicentes = await this.dicentesService.processarPDFDicentes(caminhoArquivo);
+			const { dicentes, esperados } = await this.dicentesService.processarPDFDicentes(caminhoArquivo);
 
 			if (dicentes.length === 0) {
 				throw new HttpException({ message: "Nenhum dicente encontrado no PDF" }, 400);
@@ -241,6 +241,13 @@ export class DicentesController {
 				erros: resultados.erros,
 				detalhes: resultados.detalhes,
 				orientacoesIncluidas: !!codigo_docente,
+				esperados,
+				// O PDF declara quantos alunos tem ("Turma: 01 (45 alunos)"): se a leitura não bater,
+				// algum nome não foi reconhecido e precisa ser cadastrado à mão.
+				aviso:
+					esperados !== null && esperados !== dicentes.length
+						? `O PDF informa ${esperados} alunos, mas ${dicentes.length} foram lidos. Confira a lista e cadastre manualmente quem ficou de fora.`
+						: null,
 			};
 		} catch (error) {
 			if (error instanceof HttpException) {
