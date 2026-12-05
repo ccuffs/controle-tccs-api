@@ -109,6 +109,12 @@ export class ConvitesController {
 			if (!pertence) {
 				throw new HttpException({ message: "Permissão negada: recurso pertence a outro usuário" }, 403);
 			}
+			// O discente só convida para a fase atual do TCC: no TCC II não há banca do projeto (o front
+			// antigo deixava o TCC importado no TCC II enviar convites de banca de fase 1).
+			const faseTcc = await this.convitesService.obterFaseTcc(formData.id_tcc);
+			if (faseTcc !== null && (formData.fase ?? 1) !== faseTcc) {
+				throw new HttpException({ message: "Dados inválidos: a fase do convite não corresponde à fase do TCC." }, 400);
+			}
 
 			// O convite do discente nasce pendente: a resposta é do docente. O service grava
 			// `aceito = orientacao` (aceite direto, usado pela coordenação ao definir o orientador);

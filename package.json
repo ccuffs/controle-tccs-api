@@ -51,7 +51,9 @@
     "fix:tccs-fase2": "node scripts/corrigir-tccs-fase1-fase2.js",
     "fix:tccs-fase2:dry-run": "node scripts/corrigir-tccs-fase1-fase2.js --dry-run",
     "fix:aprovacao-notas": "node scripts/sincronizar-aprovacao-notas.js",
-    "fix:aprovacao-notas:dry-run": "node scripts/sincronizar-aprovacao-notas.js --dry-run"
+    "fix:aprovacao-notas:dry-run": "node scripts/sincronizar-aprovacao-notas.js --dry-run",
+    "fix:convites-banca-fase1": "node scripts/remover-convites-banca-fase1-duplicados.js",
+    "fix:convites-banca-fase1:dry-run": "node scripts/remover-convites-banca-fase1-duplicados.js --dry-run"
   },
   "devDependencies": {
     "@nestjs/cli": "^11.0.24",

@@ -150,6 +150,12 @@ export class ConvitesService {
 		await this.avisos.conviteRespondido(id, codigoDocente, fase, aceito, mensagem);
 	}
 
+	/** Fase do TCC (1 ou 2), ou null se ele não existir. */
+	async obterFaseTcc(idTcc: number): Promise<number | null> {
+		const tcc = await this.convitesRepository.obterTrabalhoConclusaoPorId(idTcc);
+		return tcc ? tcc.fase : null;
+	}
+
 	obterConvite(id: number, codigoDocente: string, fase: number) {
 		return this.convitesRepository.obterConvitePorIdEDocente(id, codigoDocente, fase);
 	}
