@@ -96,13 +96,15 @@ export class DefesasController {
 			Permissoes.TRABALHO_CONCLUSAO.VISUALIZAR_TODOS,
 		);
 
+		let idsTcc: number[] | undefined;
 		if (!temPermissaoTotal) {
-			// Verifica se é discente — restringe ao TCC próprio
+			// Discente: todos os TCCs dele (TCC I e TCC II podem coexistir), não só o mais recente.
 			const matricula = await this.permissoesService.buscarMatriculaDoUsuario(usuario.id as string);
 			if (matricula) {
-				const idTcc = await this.permissoesService.buscarIdTccPorMatricula(matricula);
-				if (!idTcc) return { defesas: [] };
-				query = { ...query, id_tcc: String(idTcc) };
+				idsTcc = await this.permissoesService.buscarIdsTccPorMatricula(matricula);
+				if (idsTcc.length === 0) return { defesas: [] };
+				// Um id_tcc pedido na query só vale se for de um TCC dele.
+				if (query.id_tcc && !idsTcc.includes(Number(query.id_tcc))) return { defesas: [] };
 			} else {
 				// Não é discente: verifica se é docente (orientador / membro de banca)
 				// e restringe às defesas em que participa como membro_banca
@@ -112,7 +114,7 @@ export class DefesasController {
 			}
 		}
 
-		const defesas = await this.defesasService.obterTodasDefesas(query);
+		const defesas = await this.defesasService.obterTodasDefesas(query, idsTcc);
 		return { defesas };
 	}
 

@@ -139,9 +139,9 @@ export class PermissoesService {
 		return permissoes.some((p) => p.id === permissaoId);
 	}
 
-	/** Retorna o id do TCC mais recente da matrícula informada, ou null se não houver. */
-	async buscarIdTccPorMatricula(matricula: string): Promise<number | null> {
-		const tcc = await this.tccModel.findOne({
+	/** Ids de todos os TCCs da matrícula (TCC I e TCC II, de qualquer período), do mais recente ao mais antigo. */
+	async buscarIdsTccPorMatricula(matricula: string): Promise<number[]> {
+		const tccs = await this.tccModel.findAll({
 			where: { matricula },
 			order: [
 				["ano", "DESC"],
@@ -150,7 +150,7 @@ export class PermissoesService {
 			],
 			attributes: ["id"],
 		});
-		return tcc?.id ?? null;
+		return tccs.map((t) => t.id as number);
 	}
 
 	/** Verifica se o TCC com o id fornecido pertence ao discente com a matrícula informada. */

@@ -86,12 +86,17 @@ export class DefesasRepository {
 		@InjectConnection() private readonly sequelize: Sequelize,
 	) {}
 
-	async obterTodasDefesas(filtros: FiltrosDefesas): Promise<DefesaEntity[]> {
+	/**
+	 * `idsTcc` restringe a consulta a um conjunto de TCCs (os do discente logado); é definido pelo
+	 * servidor e não vem da query, para o cliente não conseguir ampliar o próprio escopo.
+	 */
+	async obterTodasDefesas(filtros: FiltrosDefesas, idsTcc?: number[]): Promise<DefesaEntity[]> {
 		const { id_tcc, ano, semestre, id_curso, membro_banca } = filtros;
 		const whereClause: Record<string, unknown> = {};
 		const includeWhere: Record<string, number> = {};
 
 		if (id_tcc) whereClause.id_tcc = parseInt(id_tcc, 10);
+		else if (idsTcc) whereClause.id_tcc = idsTcc;
 		if (ano) includeWhere.ano = parseInt(ano, 10);
 		if (semestre) includeWhere.semestre = parseInt(semestre, 10);
 		if (id_curso) includeWhere.id_curso = parseInt(id_curso, 10);

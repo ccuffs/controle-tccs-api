@@ -151,8 +151,8 @@ export class DefesasService {
 		return "A data escolhida já passou; a defesa foi registrada como retroativa.";
 	}
 
-	obterTodasDefesas(filtros: FiltrosDefesas): Promise<DefesaEntity[]> {
-		return this.defesasRepository.obterTodasDefesas(filtros);
+	obterTodasDefesas(filtros: FiltrosDefesas, idsTcc?: number[]): Promise<DefesaEntity[]> {
+		return this.defesasRepository.obterTodasDefesas(filtros, idsTcc);
 	}
 
 	obterDefesasPorTcc(idTcc: number): Promise<DefesaEntity[]> {
