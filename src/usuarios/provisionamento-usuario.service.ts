@@ -120,7 +120,8 @@ interface Registro {
  * pelo e-mail) ou ao salvar o cadastro com o LDAP disponível. Discente com o LDAP fora (ou
  * desativado) recebe o usuário do ID digitado ou do e-mail institucional, sem confirmação.
  *
- * Todo usuário de discente tem senha para o login local: o próprio ID, com hash bcrypt.
+ * Todo usuário criado aqui (discente ou docente) tem senha para o login local: o próprio ID,
+ * com hash bcrypt.
  */
 @Injectable()
 export class ProvisionamentoUsuarioService {
@@ -276,7 +277,7 @@ export class ProvisionamentoUsuarioService {
 
 	/**
 	 * Cria o usuário se não existir (sem sobrescrever nome/e-mail de um existente) e garante grupos
-	 * e cursos. `comSenha` (discentes): senha do login local = o próprio ID com hash bcrypt, gravada
+	 * e cursos. Senha do login local (discentes e docentes) = o próprio ID com hash bcrypt, gravada
 	 * se o usuário ainda não tiver senha.
 	 */
 	async garantirUsuario(
@@ -285,14 +286,13 @@ export class ProvisionamentoUsuarioService {
 		grupos: number[],
 		idCurso: number | number[] | null | undefined,
 		transaction: Transaction,
-		comSenha = false,
 	): Promise<UsuarioEntity> {
 		const [usuario] = await this.usuarioModel.findOrCreate({
 			where: { id },
 			defaults: { id, nome: dados.nome, email: dados.email },
 			transaction,
 		});
-		if (comSenha && !usuario.passwd) {
+		if (!usuario.passwd) {
 			await usuario.update({ passwd: await bcrypt.hash(id, BCRYPT_SALT_ROUNDS) }, { transaction });
 		}
 		for (const idGrupo of grupos) {
@@ -370,7 +370,6 @@ export class ProvisionamentoUsuarioService {
 			grupos,
 			idCurso,
 			transaction,
-			discente,
 		);
 		if (vincular) await registro.vincular(resultado.id, transaction);
 		return resultado;
@@ -476,7 +475,6 @@ export class ProvisionamentoUsuarioService {
 					[Permissoes.GRUPOS.ESTUDANTE],
 					tccs.map((t) => t.id_curso),
 					transaction,
-					true,
 				);
 				await dicente.update({ id_usuario: id }, { transaction });
 				vinculou = true;
