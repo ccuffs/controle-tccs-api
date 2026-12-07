@@ -27,6 +27,8 @@ export interface FiltrosDefesas {
 export interface HorariosAdjacentes {
 	horaAnterior: string | null;
 	horaPosterior: string | null;
+	/** O horário está na grade das bancas (fora dela, não há disponibilidade a restaurar). */
+	naGrade: boolean;
 }
 
 export interface DadosAgendamento {
@@ -243,11 +245,14 @@ export class DefesasRepository {
 				return { sucesso: false, motivo: "Defesa não encontrada" };
 			}
 
-			if (defesa.data_defesa) {
-				const iso = defesa.data_defesa.toISOString();
+			const iso = defesa.data_defesa?.toISOString();
+			const horario = iso ? calcularHorarios(iso.split("T")[1].substring(0, 8)) : null;
+
+			// Defesa fora da grade (ex.: banca matutina) não devolve disponibilidade ao docente.
+			if (iso && horario?.naGrade) {
 				const data = iso.split("T")[0];
 				const hora = iso.split("T")[1].substring(0, 8);
-				const { horaAnterior, horaPosterior } = calcularHorarios(hora);
+				const { horaAnterior, horaPosterior } = horario;
 				const trabalhoConclusao = defesa.trabalhoConclusao!;
 
 				const dadosBase = {
@@ -271,7 +276,7 @@ export class DefesasRepository {
 			}
 
 			await t.commit();
-			return { sucesso: true, disponibilidadesRestauradas: !!defesa.data_defesa };
+			return { sucesso: true, disponibilidadesRestauradas: Boolean(horario?.naGrade) };
 		} catch (error) {
 			await t.rollback();
 			throw error;

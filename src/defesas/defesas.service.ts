@@ -51,8 +51,16 @@ function calcularHorarioPosterior(hora: string): string | null {
 	return `${proximaHora.toString().padStart(2, "0")}:${proximoMinuto.toString().padStart(2, "0")}:00`;
 }
 
+/** Horário da grade das bancas (13:30 a 21:30, minutos 00 ou 30). A coordenação e o orientador
+ * podem marcar defesa fora dela (ex.: banca matutina), e esse horário não vira disponibilidade. */
+function horarioNaGrade(hora: string): boolean {
+	const [horas, minutos] = hora.split(":").map(Number);
+	const total = horas * 60 + minutos;
+	return (minutos === 0 || minutos === 30) && total >= 13 * 60 + 30 && total <= 21 * 60 + 30;
+}
+
 function calcularHorarios(hora: string): HorariosAdjacentes {
-	return { horaAnterior: calcularHorarioAnterior(hora), horaPosterior: calcularHorarioPosterior(hora) };
+	return { horaAnterior: calcularHorarioAnterior(hora), horaPosterior: calcularHorarioPosterior(hora), naGrade: horarioNaGrade(hora) };
 }
 
 async function converterImagemBase64(caminhoImagem: string): Promise<string> {
