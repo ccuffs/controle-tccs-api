@@ -22,9 +22,9 @@ export function periodoTemas(ano?: string | number, semestre?: string | number):
 	return Number.isInteger(a) && a > 0 && (s === 1 || s === 2) ? { ano: a, semestre: s } : undefined;
 }
 
-/** Vagas disponíveis de um tema: o menor dos níveis definidos (tema, área e o geral, que sempre existe). */
+/** Vagas de um tema: o nível mais específico prevalece (tema; sem ele, a área; sem ela, o geral). */
 export function vagasDisponiveis(geral: number, area: number | null, tema: number | null): number {
-	return Math.max(0, Math.min(geral, area ?? Infinity, tema ?? Infinity));
+	return Math.max(0, tema ?? area ?? geral);
 }
 
 @Injectable()
@@ -46,7 +46,7 @@ export class TemasTccService {
 
 	/**
 	 * Acrescenta a cada tema as vagas do período: vagasOferta (geral do docente), vagasArea e vagasTema
-	 * (limites próprios, null = segue o nível de cima), vagasDisponiveis (o menor deles) e vagasOcupadas
+	 * (limites próprios, null = segue o nível de cima), vagasDisponiveis (o mais específico) e vagasOcupadas
 	 * (orientandos do docente no TCC I do curso/período).
 	 */
 	private async comVagas(temas: TemaTccEntity[], idCurso: string, periodo?: PeriodoTemas): Promise<Record<string, unknown>[]> {

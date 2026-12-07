@@ -115,13 +115,13 @@ export class OfertasTccController {
 	@RequerGrupo(Permissoes.GRUPOS.PROFESSOR_CCR, Permissoes.GRUPOS.ADMIN)
 	@RequerPermissao(Permissoes.OFERTA_TCC.CRIAR)
 	async criarOferta(@Body() dados: CriarOfertaTccDto) {
-		await this.ofertasTccService.criarOfertaTcc(dados);
-		return { message: "Oferta TCC criada com sucesso" };
+		const resultado = await this.ofertasTccService.criarOfertaTcc(dados);
+		return { message: "Oferta TCC criada com sucesso", ...resultado };
 	}
 
 	/**
-	 * Fecha a oferta: só sem TCCs, docentes ofertados e disponibilidades de banca. A janela de
-	 * defesas e os prazos da oferta saem junto.
+	 * Fecha a oferta: só sem TCCs e disponibilidades de banca. A janela de defesas, os prazos e as
+	 * vagas (geral, áreas e temas) da oferta saem junto.
 	 */
 	@Delete(":ano/:semestre/:id_curso/:fase")
 	@EscopoCurso({ curso: ["params.id_curso"] })

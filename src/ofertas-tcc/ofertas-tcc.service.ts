@@ -5,7 +5,7 @@ import { hojeIso, marcosDaFase } from "../common/prazos-tcc";
 import { OfertaTccEntity, PrazoEtapaTccEntity } from "../database/entities";
 import { CriarOfertaTccDto } from "./dto/criar-oferta-tcc.dto";
 import { PrazoMarcoDto } from "./dto/salvar-prazos.dto";
-import { OfertaTccChave, OfertasTccRepository } from "./ofertas-tcc.repository";
+import { OfertaTccChave, OfertasTccRepository, VagasCopiadas } from "./ofertas-tcc.repository";
 import { FiltrosPrazos, PrazosEtapaRepository } from "./prazos-etapa.repository";
 
 /** "1 TCC vinculado" / "49 TCCs vinculados". */
@@ -28,7 +28,7 @@ export class OfertasTccService {
 		private readonly prazosEtapaRepository: PrazosEtapaRepository,
 	) {}
 
-	obterTodasOfertasTcc(filtros: FiltrosOfertaTcc): Promise<OfertaTccEntity[]> {
+	async obterTodasOfertasTcc(filtros: FiltrosOfertaTcc): Promise<OfertaTccEntity[]> {
 		const { ano, semestre, id_curso, fase } = filtros;
 		const whereClause: Record<string, number> = {};
 
@@ -37,14 +37,24 @@ export class OfertasTccService {
 		if (id_curso) whereClause.id_curso = parseInt(id_curso, 10);
 		if (fase) whereClause.fase = parseInt(fase, 10);
 
-		return this.ofertasTccRepository.buscarOfertasTcc(whereClause);
+		return this.comVagasCadastradas(await this.ofertasTccRepository.buscarOfertasTcc(whereClause));
+	}
+
+	/** Acrescenta `vagasCadastradas` (geral + áreas + temas) às ofertas de TCC I, para o aviso ao fechar. */
+	private async comVagasCadastradas(ofertas: OfertaTccEntity[]): Promise<OfertaTccEntity[]> {
+		const contagem = await this.ofertasTccRepository.contarVagasPorOferta(ofertas);
+		for (const o of ofertas) {
+			if (Number(o.fase) === 1) o.setDataValue("vagasCadastradas" as never, (contagem.get(`${o.ano}-${o.semestre}-${o.id_curso}`) ?? 0) as never);
+		}
+		return ofertas;
 	}
 
 	obterOfertaTccPorChave(chave: OfertaTccChave): Promise<OfertaTccEntity | null> {
 		return this.ofertasTccRepository.buscarOfertaTccPorChave(chave);
 	}
 
-	async criarOfertaTcc(dados: CriarOfertaTccDto): Promise<void> {
+	/** Cria a oferta; a de TCC I já recebe as vagas do curso no período anterior (ver copiarVagasDoPeriodo). */
+	async criarOfertaTcc(dados: CriarOfertaTccDto): Promise<{ vagasCopiadas?: VagasCopiadas & { de: string } }> {
 		const chave: OfertaTccChave = {
 			ano: dados.ano,
 			semestre: dados.semestre,
@@ -72,8 +82,14 @@ export class OfertasTccService {
 			);
 		}
 
+		const origem = dados.semestre === 2 ? { ano: dados.ano, semestre: 1 } : { ano: dados.ano - 1, semestre: 2 };
 		try {
-			await this.ofertasTccRepository.criarOfertaTcc(chave);
+			return await this.ofertasTccRepository.transacao(async (transaction) => {
+				await this.ofertasTccRepository.criarOfertaTcc(chave, transaction);
+				if (dados.fase !== 1) return {};
+				const copiadas = await this.ofertasTccRepository.copiarVagasDoPeriodo(chave, origem, transaction);
+				return { vagasCopiadas: { ...copiadas, de: `${origem.ano}/${origem.semestre}` } };
+			});
 		} catch (erro) {
 			if (erro instanceof ForeignKeyConstraintError) {
 				throw new HttpException({ message: "Curso não encontrado" }, 400);
@@ -99,16 +115,15 @@ export class OfertasTccService {
 			);
 		}
 
-		const { docentes, disponibilidades } = await this.ofertasTccRepository.contarOutrosVinculos(chave);
-		if (docentes > 0 || disponibilidades > 0) {
-			const partes = [
-				docentes > 0 ? plural(docentes, "docente ofertado", "docentes ofertados") : "",
-				disponibilidades > 0 ? plural(disponibilidades, "disponibilidade de banca", "disponibilidades de banca") : "",
-			].filter(Boolean);
-			// Só disponibilidades: o particípio concorda com elas; com docentes (ou os dois), masculino.
-			const vinculado =
-				docentes > 0 ? (docentes + disponibilidades > 1 ? "vinculados" : "vinculado") : disponibilidades > 1 ? "vinculadas" : "vinculada";
-			throw new HttpException({ message: `Não é possível fechar a oferta: há ${partes.join(" e ")} ${vinculado}.` }, 400);
+		// As vagas (geral, áreas e temas) não bloqueiam: saem junto com a oferta (o front avisa antes).
+		const { disponibilidades } = await this.ofertasTccRepository.contarOutrosVinculos(chave);
+		if (disponibilidades > 0) {
+			throw new HttpException(
+				{
+					message: `Não é possível fechar a oferta: há ${plural(disponibilidades, "disponibilidade de banca vinculada", "disponibilidades de banca vinculadas")}.`,
+				},
+				400,
+			);
 		}
 
 		const deleted = await this.ofertasTccRepository.deletarOfertaTcc(chave);
