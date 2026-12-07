@@ -48,6 +48,11 @@ export class FiltrosAcompanhamentoDto {
 	@IsIn(["true"])
 	sem_defesa?: string;
 
+	/** Situação do TCC: ativos (sem desistência), desistentes ou todos (padrão). */
+	@IsOptional()
+	@IsIn(["ativos", "desistentes", "todos"])
+	situacao?: "ativos" | "desistentes" | "todos";
+
 	/** "csv": todos os TCCs filtrados (sem paginação), em planilha. */
 	@IsOptional()
 	@IsIn(["json", "csv"])

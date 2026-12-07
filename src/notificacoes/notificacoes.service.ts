@@ -256,6 +256,7 @@ export class NotificacoesService {
 			   JOIN public.trabalho_conclusao t ON t.id = c.id_tcc
 			  WHERE d.id_usuario = :idUsuario
 			    AND c.data_feedback IS NULL
+			    AND t.desistente_em IS NULL
 			    AND (t.ano > :ano OR (t.ano = :ano AND t.semestre >= :semestre))`,
 			{ replacements: { idUsuario, ano, semestre }, type: QueryTypes.SELECT },
 		);

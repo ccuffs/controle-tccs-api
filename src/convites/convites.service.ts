@@ -2,6 +2,7 @@ import { HttpException, Injectable } from "@nestjs/common";
 import { InjectConnection } from "@nestjs/sequelize";
 import { Sequelize } from "sequelize";
 import { CONVITE_ENCERRADO_COORDENACAO } from "../common/convites";
+import { exigirTccAtivo } from "../common/desistencia";
 import { ConviteEntity } from "../database/entities";
 import { DocentesRepository } from "../docentes/docentes.repository";
 import { AvisosTccService } from "../notificacoes/avisos-tcc.service";
@@ -26,6 +27,7 @@ export class ConvitesService {
 	}
 
 	async criarConvite(formData: CriarConviteDto): Promise<void> {
+		await exigirTccAtivo(this.sequelize, formData.id_tcc);
 		const fase = formData.fase === undefined ? 1 : formData.fase;
 		// A chave do convite é TCC + docente + fase: não há como ter uma segunda linha. O encerrado pela
 		// coordenação é reaberto (D2-06); o recusado pelo docente e o pendente ou aceito continuam bloqueados.
@@ -85,6 +87,8 @@ export class ConvitesService {
 		mensagem?: string,
 		idTema?: number | null,
 	): Promise<void> {
+		// TCC desistente: o docente ainda pode recusar, mas não aceitar.
+		if (aceito) await exigirTccAtivo(this.sequelize, id);
 		// Convite de orientação aceito depois que o TCC já tem outro orientador principal: recusa o aceite
 		// (antes virava coorientação sem ninguém perceber). Coorientação é registrada pela coordenação.
 		if (aceito) {

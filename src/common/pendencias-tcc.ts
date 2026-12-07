@@ -29,6 +29,8 @@ interface DadosPendencia {
 	convites: ConvitePendencia[];
 	/** Linhas de defesa do TCC (qualquer fase; só as da fase atual contam). */
 	defesas: DefesaPendencia[];
+	/** TCC marcado como desistente (src/common/desistencia.ts): sem pendências, atrasos nem próximo prazo. */
+	desistente?: boolean;
 }
 
 const recusado = (c: ConvitePendencia) => c.data_feedback !== null && c.data_feedback !== undefined && !c.aceito;
@@ -54,7 +56,8 @@ export function membrosBancaValidos(fase: number, convites: ConvitePendencia[], 
  * - SEM_CONVITE_BANCA / CONVITE_BANCA_INCOMPLETO: com orientador, a partir da etapa de convite
  *   da banca da fase, com 0 ou 1 convite de banca válido. Membros já incluídos na defesa contam.
  */
-export function calcularPendenciasTcc({ fase, etapa, temOrientador, convites, defesas }: DadosPendencia): PendenciaTcc[] {
+export function calcularPendenciasTcc({ fase, etapa, temOrientador, convites, defesas, desistente }: DadosPendencia): PendenciaTcc[] {
+	if (desistente) return [];
 	if (!temOrientador) {
 		return temConviteOrientacaoValido(convites)
 			? []
@@ -142,10 +145,10 @@ export function calcularMarcosTcc(d: DadosAtraso): { marcos: MarcoTcc[]; proximo
 	const marcos = marcosDaFase(d.fase).map((m): MarcoTcc => {
 		const data = porMarco.get(m.marco) ?? null;
 		const cumprido = d.aprovado || marcoCumprido(m.marco, d);
-		const atrasado = Boolean(d.periodoAtual && !d.aprovado && data && d.hoje > data && !cumprido);
+		const atrasado = Boolean(d.periodoAtual && !d.aprovado && !d.desistente && data && d.hoje > data && !cumprido);
 		return { marco: m.marco, rotulo: m.rotulo, data_limite: data, cumprido, atrasado };
 	});
-	const futuros = d.periodoAtual
+	const futuros = d.periodoAtual && !d.desistente
 		? marcos
 				.filter((m): m is MarcoTcc & { data_limite: string } => Boolean(m.data_limite && !m.cumprido && !m.atrasado))
 				.map(({ marco, rotulo, data_limite }) => ({ marco, rotulo, data_limite }))
@@ -159,7 +162,7 @@ export function calcularMarcosTcc(d: DadosAtraso): { marcos: MarcoTcc[]; proximo
  * Só para TCCs do período atual que ainda não foram aprovados. Nada é bloqueado por isso.
  */
 export function calcularAtrasosTcc(d: DadosAtraso): { atrasos: PrazoTcc[]; proximo_prazo: PrazoTcc | null } {
-	if (!d.periodoAtual || d.aprovado || d.prazos.length === 0) return { atrasos: [], proximo_prazo: null };
+	if (!d.periodoAtual || d.aprovado || d.desistente || d.prazos.length === 0) return { atrasos: [], proximo_prazo: null };
 	const { marcos, proximo_prazo } = calcularMarcosTcc(d);
 	const atrasos = marcos
 		.filter((m): m is MarcoTcc & { data_limite: string } => m.atrasado && Boolean(m.data_limite))

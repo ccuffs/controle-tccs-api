@@ -372,4 +372,96 @@ export class AvisosTccService {
 			}
 		});
 	}
+
+	static chaveDesistencia(idTcc: number): string {
+		return `desistencia:${idTcc}`;
+	}
+
+	/**
+	 * TCC marcado como desistente: avisa o discente e os orientadores; cada defesa desmarcada avisa a
+	 * banca (e os orientadores) com "Defesa desmarcada"; quem teve o convite de banca encerrado e não
+	 * estava na defesa recebe aviso próprio. O lembrete de convite de banca do discente é descartado.
+	 */
+	tccDesistente(
+		idTcc: number,
+		defesas: { fase: number; antes: SituacaoDefesa }[],
+		convitesEncerrados: { codigo: string; fase: number }[],
+	): Promise<void> {
+		return this.seguro("TCC desistente", async () => {
+			await this.notificacoes.descartar(`lembrete:convite-banca:${idTcc}`);
+			const tcc = await this.notificacoes.participantesTcc(idTcc);
+			const nomes = await this.notificacoes.nomes([], tcc.discente?.matricula ? [tcc.discente.matricula] : []);
+			const discente = tcc.discente?.matricula ? nomes.get(tcc.discente.matricula) : undefined;
+			const avisados = new Set<string>();
+
+			for (const { fase, antes } of defesas) {
+				const banca = antes.membros.filter((m) => !m.orientador).map((m) => m.codigo);
+				banca.forEach((c) => avisados.add(c));
+				const etiqueta = `(${rotuloFase(fase)})`;
+				const titulo = antes.data ? `Defesa desmarcada ${etiqueta}: discente desistiu` : `Banca encerrada ${etiqueta}: discente desistiu`;
+				const texto = juntar(discente, antes.data ? dataHoraBr(antes.data) : null);
+				await this.notificacoes.notificar(
+					{ tipo: "defesa", titulo, texto, link: "defesas", idTcc, chave: `defesa:${idTcc}:${fase}` },
+					[...tcc.orientadores, ...banca.map((codigoDocente): Destinatario => ({ codigoDocente, perfil: "docente" }))],
+				);
+				if (tcc.discente && antes.data) {
+					await this.notificacoes.notificar(
+						{ tipo: "defesa", titulo: `Defesa desmarcada ${etiqueta}`, link: "meu-tcc", idTcc, chave: `defesa:${idTcc}:${fase}` },
+						[tcc.discente],
+					);
+				}
+			}
+
+			for (const c of convitesEncerrados) {
+				const chave = AvisosTccService.chaveConvite(idTcc, c.codigo, c.fase);
+				if (avisados.has(c.codigo)) {
+					await this.notificacoes.marcarLidasPorChave(chave);
+					continue;
+				}
+				await this.notificacoes.notificar(
+					{
+						tipo: "convite",
+						titulo: `Convite de banca encerrado (${rotuloFase(c.fase)}): discente desistiu`,
+						texto: discente ?? null,
+						link: "convites",
+						idTcc,
+						chave,
+					},
+					[{ codigoDocente: c.codigo, perfil: "docente" }],
+				);
+			}
+
+			const chave = AvisosTccService.chaveDesistencia(idTcc);
+			if (tcc.discente) {
+				await this.notificacoes.notificar(
+					{ tipo: "desistencia", titulo: "Seu TCC foi encerrado por desistência", texto: tcc.titulo, link: "meu-tcc", idTcc, chave },
+					[tcc.discente],
+				);
+			}
+			await this.notificacoes.notificar(
+				{ tipo: "desistencia", titulo: "TCC marcado como desistente", texto: juntar(discente, tcc.titulo), link: "orientandos", idTcc, chave },
+				tcc.orientadores,
+			);
+		});
+	}
+
+	/** Desistência desfeita: avisa o discente e os orientadores (bancas e convites não voltam). */
+	tccReativado(idTcc: number): Promise<void> {
+		return this.seguro("TCC reativado", async () => {
+			const tcc = await this.notificacoes.participantesTcc(idTcc);
+			const nomes = await this.notificacoes.nomes([], tcc.discente?.matricula ? [tcc.discente.matricula] : []);
+			const discente = tcc.discente?.matricula ? nomes.get(tcc.discente.matricula) : undefined;
+			const chave = AvisosTccService.chaveDesistencia(idTcc);
+			if (tcc.discente) {
+				await this.notificacoes.notificar(
+					{ tipo: "desistencia", titulo: "Seu TCC foi reativado", texto: "Convide a banca e agende a defesa novamente", link: "meu-tcc", idTcc, chave },
+					[tcc.discente],
+				);
+			}
+			await this.notificacoes.notificar(
+				{ tipo: "desistencia", titulo: "Desistência do TCC desfeita", texto: juntar(discente, tcc.titulo), link: "orientandos", idTcc, chave },
+				tcc.orientadores,
+			);
+		});
+	}
 }

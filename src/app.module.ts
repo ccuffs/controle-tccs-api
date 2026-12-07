@@ -14,6 +14,7 @@ import { DatabaseModule } from "./database/database.module";
 import { DatasDefesaModule } from "./datas-defesa/datas-defesa.module";
 import { DeclaracoesModule } from "./declaracoes/declaracoes.module";
 import { DefesasModule } from "./defesas/defesas.module";
+import { DesistenciaModule } from "./desistencia/desistencia.module";
 import { DicentesModule } from "./dicentes/dicentes.module";
 import { DisponibilidadeBancaModule } from "./disponibilidade-banca/disponibilidade-banca.module";
 import { DocentesModule } from "./docentes/docentes.module";
@@ -47,6 +48,7 @@ import { UsuariosModule } from "./usuarios/usuarios.module";
 		DatasDefesaModule,
 		DisponibilidadeBancaModule,
 		DefesasModule,
+		DesistenciaModule,
 		DashboardModule,
 		DeclaracoesModule,
 		UsuariosModule,

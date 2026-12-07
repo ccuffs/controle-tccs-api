@@ -101,6 +101,8 @@ export class AcompanhamentoRepository {
 				"etapa",
 				"aprovado_projeto",
 				"aprovado_tcc",
+				"desistente_em",
+				"motivo_desistencia",
 			],
 			where: { id: { [Op.in]: ids } },
 			include: [

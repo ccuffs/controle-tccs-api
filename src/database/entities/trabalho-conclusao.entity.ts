@@ -86,6 +86,17 @@ export class TrabalhoConclusaoEntity extends Model {
 	@Column(DataType.TEXT)
 	declare comentarios_tcc: string | null;
 
+	/** Quando o TCC foi marcado como desistente (null = ativo). Ver src/desistencia. */
+	@Column({ type: DataType.DATE, allowNull: true })
+	declare desistente_em: Date | null;
+
+	/** Login de quem marcou a desistência. */
+	@Column({ type: DataType.STRING(100), allowNull: true })
+	declare desistente_por: string | null;
+
+	@Column({ type: DataType.TEXT, allowNull: true })
+	declare motivo_desistencia: string | null;
+
 	/** Login de quem criou a linha (ou "db:<usuário>"); preenchido pelo trigger registrar_autor_alteracao. */
 	@Column({ type: DataType.STRING(100), allowNull: true })
 	declare createdBy: string | null;

@@ -6,6 +6,7 @@ import { DatasDefesaRepository } from "../datas-defesa/datas-defesa.repository";
 import { DefesaEntity, OrientacaoEntity, TrabalhoConclusaoEntity } from "../database/entities";
 import { DocentesRepository } from "../docentes/docentes.repository";
 import { escaparHtml } from "../common/escapar-html";
+import { exigirTccAtivo } from "../common/desistencia";
 import { agoraParede } from "../common/prazos-tcc";
 import { AvisosTccService } from "../notificacoes/avisos-tcc.service";
 import { AdicionarMembroExternoDto } from "./dto/membro-externo.dto";
@@ -59,7 +60,7 @@ function horarioNaGrade(hora: string): boolean {
 	return (minutos === 0 || minutos === 30) && total >= 13 * 60 + 30 && total <= 21 * 60 + 30;
 }
 
-function calcularHorarios(hora: string): HorariosAdjacentes {
+export function calcularHorarios(hora: string): HorariosAdjacentes {
 	return { horaAnterior: calcularHorarioAnterior(hora), horaPosterior: calcularHorarioPosterior(hora), naGrade: horarioNaGrade(hora) };
 }
 
@@ -226,6 +227,7 @@ export class DefesasService {
 			throw new HttpException({ message: "Parâmetros inválidos" }, 400);
 		}
 
+		await exigirTccAtivo(this.tccModel.sequelize!, Number(dados.id_tcc));
 		const fase = Number(dados.fase);
 		const antes = await this.avisos.situacaoDefesa(dados.id_tcc, fase);
 		const resultado = await this.defesasRepository.gerenciarBancaDefesa({
@@ -277,6 +279,7 @@ export class DefesasService {
 		) {
 			throw new HttpException({ message: "Parâmetros inválidos" }, 400);
 		}
+		await exigirTccAtivo(this.tccModel.sequelize!, Number(dados.id_tcc));
 
 		const fase = Number(dados.fase);
 		const antes = await this.avisos.situacaoDefesa(dados.id_tcc, fase);

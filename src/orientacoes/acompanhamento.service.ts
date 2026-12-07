@@ -52,6 +52,8 @@ interface TccJson {
 	etapa: number | null;
 	aprovado_projeto: boolean;
 	aprovado_tcc: boolean;
+	desistente_em?: string | Date | null;
+	motivo_desistencia?: string | null;
 	dicente?: { matricula?: string; nome?: string; email?: string | null } | null;
 	orientacoes?: OrientacaoJson[];
 	convites?: ConviteJson[];
@@ -144,6 +146,9 @@ export class AcompanhamentoService {
 				),
 			);
 		}
+		// Situação: ativos (sem desistência), desistentes ou todos (padrão).
+		if (filtros.situacao === "ativos") where.desistente_em = null;
+		if (filtros.situacao === "desistentes") where.desistente_em = { [Op.ne]: null };
 		if (extras.length) where[Op.and] = [...((where[Op.and] as unknown[] | undefined) ?? []), ...extras];
 
 		if (codigoDocente) {
@@ -183,6 +188,7 @@ export class AcompanhamentoService {
 		const fase = Number(t.fase);
 		const etapa = t.etapa === null || t.etapa === undefined ? 0 : Number(t.etapa);
 		const aprovado = fase === 2 ? Boolean(t.aprovado_tcc) : Boolean(t.aprovado_projeto);
+		const desistente = Boolean(t.desistente_em);
 
 		const orientacoes = t.orientacoes || [];
 		const paraDocente = (o: OrientacaoJson): DocenteResumo => ({
@@ -215,6 +221,7 @@ export class AcompanhamentoService {
 			prazos: prazos.prazosDe(t),
 			periodoAtual: prazos.periodoAtual(t),
 			hoje: prazos.hoje,
+			desistente,
 		});
 
 		return {
@@ -232,6 +239,9 @@ export class AcompanhamentoService {
 			etapa_label: rotuloEtapa(etapa, fase),
 			progresso: calcularProgresso(fase, etapa, aprovado),
 			aprovado,
+			desistente,
+			desistente_em: t.desistente_em ?? null,
+			motivo_desistencia: t.motivo_desistencia ?? null,
 			tema: t.tema || null,
 			titulo: t.titulo || null,
 			resumo: t.resumo || null,
@@ -244,6 +254,7 @@ export class AcompanhamentoService {
 				temOrientador: Boolean(orientador),
 				convites: t.convites || [],
 				defesas: t.defesas || [],
+				desistente,
 			}),
 			atrasos,
 			proximo_prazo,

@@ -1,4 +1,5 @@
 import { HttpException, Injectable } from "@nestjs/common";
+import { MENSAGEM_TCC_DESISTENTE } from "../common/desistencia";
 import { calcularMarcosTcc, type ConvitePendencia, type DefesaPendencia } from "../common/pendencias-tcc";
 import { TrabalhoConclusaoEntity } from "../database/entities";
 import { OfertasTccService } from "../ofertas-tcc/ofertas-tcc.service";
@@ -51,6 +52,7 @@ export class TrabalhoConclusaoService {
 			prazos: prazos.prazosDe(t),
 			periodoAtual: prazos.periodoAtual(t),
 			hoje: prazos.hoje,
+			desistente: Boolean(t.desistente_em),
 		});
 	}
 
@@ -116,6 +118,7 @@ export class TrabalhoConclusaoService {
 		if (papel === "discente") {
 			const atual = await this.trabalhoConclusaoRepository.obterTrabalhoConclusaoPorId(id);
 			if (!atual) return filtrados; // o update não acha a linha e a rota responde 404
+			if (atual.desistente_em) throw new HttpException({ message: MENSAGEM_TCC_DESISTENTE }, 409);
 
 			// Mudança de período, curso ou fase (o front reenvia os valores atuais nas demais gravações).
 			const camposPeriodo = ["ano", "semestre", "id_curso", "fase"] as const;

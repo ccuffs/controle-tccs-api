@@ -51,7 +51,7 @@ export class DashboardService {
 		const { id_curso, fase } = filtros;
 		const { ano: anoAlvo, semestre: semestreAlvo } = await this.resolverOfertaAlvo(filtros.ano, filtros.semestre);
 
-		const tccWhere: Record<string, number> = { ano: anoAlvo, semestre: semestreAlvo };
+		const tccWhere: Record<string, number | null> = { ano: anoAlvo, semestre: semestreAlvo, desistente_em: null };
 		if (fase) tccWhere.fase = parseInt(fase, 10);
 		if (id_curso) tccWhere.id_curso = parseInt(id_curso, 10);
 
@@ -94,7 +94,7 @@ export class DashboardService {
 		};
 	}
 
-	private async contarComOrientador(tccWhere: Record<string, number>) {
+	private async contarComOrientador(tccWhere: Record<string, number | null>) {
 		const total = await this.dashboardRepository.contarTccsNaOferta(tccWhere);
 		const discentes = await this.dashboardRepository.contarDiscentesNaOferta(tccWhere);
 		const comOrientador = await this.dashboardRepository.contarTccsComOrientador(tccWhere, [
@@ -108,7 +108,7 @@ export class DashboardService {
 		const { id_curso, fase, codigo_docente } = filtros;
 		const { ano: anoAlvo, semestre: semestreAlvo } = await this.resolverOfertaAlvo(filtros.ano, filtros.semestre);
 
-		const where: Record<string, number> = { ano: anoAlvo, semestre: semestreAlvo };
+		const where: Record<string, number | null> = { ano: anoAlvo, semestre: semestreAlvo, desistente_em: null };
 		if (fase) where.fase = parseInt(fase, 10);
 		if (id_curso) where.id_curso = parseInt(id_curso, 10);
 
@@ -238,6 +238,7 @@ export class DashboardService {
 				where: {
 					ano: anoAlvo,
 					semestre: semestreAlvo,
+					desistente_em: null,
 					...(fase ? { fase: parseInt(fase, 10) } : {}),
 					...(id_curso ? { id_curso: parseInt(id_curso, 10) } : {}),
 				},
@@ -308,7 +309,7 @@ export class DashboardService {
 		const { id_curso, fase } = filtros;
 		const { ano: anoAlvo, semestre: semestreAlvo } = await this.resolverOfertaAlvo(filtros.ano, filtros.semestre);
 
-		const tccWhere: Record<string, number> = { ano: anoAlvo, semestre: semestreAlvo };
+		const tccWhere: Record<string, number | null> = { ano: anoAlvo, semestre: semestreAlvo, desistente_em: null };
 		if (fase) tccWhere.fase = parseInt(fase, 10);
 		if (id_curso) tccWhere.id_curso = parseInt(id_curso, 10);
 
@@ -357,7 +358,7 @@ export class DashboardService {
 		const { id_curso, fase } = filtros;
 		const { ano: anoAlvo, semestre: semestreAlvo } = await this.resolverOfertaAlvo(filtros.ano, filtros.semestre);
 
-		const tccWhere: Record<string, number> = { ano: anoAlvo, semestre: semestreAlvo };
+		const tccWhere: Record<string, number | null> = { ano: anoAlvo, semestre: semestreAlvo, desistente_em: null };
 		if (id_curso) tccWhere.id_curso = parseInt(id_curso, 10);
 
 		const docentesMap = await this.listarDocentesDisponiveis(id_curso);
@@ -828,7 +829,7 @@ export class DashboardService {
 		const { id_curso, fase, codigo_docente } = filtros;
 		const { ano: anoAlvo, semestre: semestreAlvo } = await this.resolverOfertaAlvo(filtros.ano, filtros.semestre);
 
-		const tccWhere: Record<string, number> = { ano: anoAlvo, semestre: semestreAlvo };
+		const tccWhere: Record<string, number | null> = { ano: anoAlvo, semestre: semestreAlvo, desistente_em: null };
 		if (fase) tccWhere.fase = parseInt(fase, 10);
 		if (id_curso) tccWhere.id_curso = parseInt(id_curso, 10);
 
@@ -910,7 +911,7 @@ export class DashboardService {
 		const { id_curso, fase, codigo_docente } = filtros;
 		const { ano: anoAlvo, semestre: semestreAlvo } = await this.resolverOfertaAlvo(filtros.ano, filtros.semestre);
 
-		const tccWhere: Record<string, number> = { ano: anoAlvo, semestre: semestreAlvo };
+		const tccWhere: Record<string, number | null> = { ano: anoAlvo, semestre: semestreAlvo, desistente_em: null };
 		if (fase) tccWhere.fase = parseInt(fase, 10);
 		if (id_curso) tccWhere.id_curso = parseInt(id_curso, 10);
 
@@ -1000,7 +1001,7 @@ export class DashboardService {
 		const { id_curso, fase } = filtros;
 		const { ano: anoAlvo, semestre: semestreAlvo } = await this.resolverOfertaAlvo(filtros.ano, filtros.semestre);
 
-		const tccWhere: Record<string, number> = { ano: anoAlvo, semestre: semestreAlvo };
+		const tccWhere: Record<string, number | null> = { ano: anoAlvo, semestre: semestreAlvo, desistente_em: null };
 		if (fase) tccWhere.fase = parseInt(fase, 10);
 		if (id_curso) tccWhere.id_curso = parseInt(id_curso, 10);
 
