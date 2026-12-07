@@ -28,6 +28,7 @@ import { Permissoes } from "../permissoes/permissoes.enum";
 import { PermissoesService } from "../permissoes/permissoes.service";
 import { AdicionarMembroExternoDto } from "./dto/membro-externo.dto";
 import { AgendarDefesaDto } from "./dto/agendar-defesa.dto";
+import { AlterarLocalDefesaDto } from "./dto/alterar-local-defesa.dto";
 import { AtualizarDefesaDto } from "./dto/atualizar-defesa.dto";
 import { CriarDefesaDto } from "./dto/criar-defesa.dto";
 import { GerenciarBancaDto } from "./dto/gerenciar-banca.dto";
@@ -225,6 +226,35 @@ export class DefesasController {
 			data_defesa_atualizada: resultado.data_defesa_atualizada,
 			...(aviso ? { aviso } : {}),
 		};
+	}
+
+	/**
+	 * Alterar só o local da defesa agendada: coordenação, orientador do TCC e o próprio discente (este
+	 * só até a data e hora da defesa).
+	 */
+	@Put(":id_tcc/:fase/local")
+	@EscopoCurso({ tcc: ["params.id_tcc"] })
+	@UseGuards(GruposGuard)
+	@RequerGrupo(Permissoes.GRUPOS.ESTUDANTE, Permissoes.GRUPOS.ORIENTADOR, Permissoes.GRUPOS.PROFESSOR_CCR, Permissoes.GRUPOS.ADMIN)
+	@RequerPermissao(Permissoes.TRABALHO_CONCLUSAO.EDITAR)
+	async alteraLocalDefesa(
+		@Param("id_tcc") idTccParam: string,
+		@Param("fase") faseParam: string,
+		@Body() dados: AlterarLocalDefesaDto,
+		@UsuarioAtual() usuario: UsuarioEntity,
+	) {
+		const idTcc = Number(idTccParam);
+		const fase = Number(faseParam);
+		if (!Number.isInteger(idTcc) || ![1, 2].includes(fase)) {
+			throw new HttpException({ message: "Parâmetros inválidos" }, 400);
+		}
+		const userId = usuario.id as string;
+		const equipe =
+			(await this.permissoesService.ehCoordenacaoOuAdmin(userId)) ||
+			(await this.permissoesService.orientadorPrincipalDoTcc(userId, idTcc));
+		if (!equipe) await this.exigirPropriedadeTcc(idTcc, userId);
+		await this.defesasService.alterarLocalDefesa(idTcc, fase, dados.local, !equipe);
+		return { message: "Local da defesa atualizado" };
 	}
 
 	/** Registrar avaliação: apenas membros da banca, orientadores, coordenadores e admins. */

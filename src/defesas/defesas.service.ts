@@ -236,6 +236,27 @@ export class DefesasService {
 		return resultado;
 	}
 
+	/**
+	 * Só o local de uma defesa já agendada. O discente altera até a data e hora da defesa; orientador e
+	 * coordenação, a qualquer momento. Avisa orientador e banca (e o discente) como "Local da defesa alterado".
+	 */
+	async alterarLocalDefesa(idTcc: number, fase: number, local: string | null | undefined, discente: boolean): Promise<void> {
+		const agendada = (await this.defesasRepository.obterDefesasPorTcc(idTcc)).find((d) => Number(d.fase) === fase && d.data_defesa);
+		if (!agendada?.data_defesa) {
+			throw new HttpException({ message: "Defesa ainda não agendada" }, 404);
+		}
+		// Hora de parede gravada como UTC (ver verificarDataPassada).
+		if (discente && agendada.data_defesa.toISOString().slice(0, 16) < agoraParede()) {
+			throw new HttpException(
+				{ message: "A defesa já aconteceu; peça ao orientador ou à coordenação para alterar o local." },
+				400,
+			);
+		}
+		const antes = await this.avisos.situacaoDefesa(idTcc, fase);
+		await this.defesasRepository.atualizarLocal(idTcc, fase, local?.trim() || null);
+		await this.avisos.defesaAlterada(idTcc, fase, antes, await this.avisos.situacaoDefesa(idTcc, fase));
+	}
+
 	async agendarDefesa(dados: AgendarDefesaDto) {
 		if (
 			!dados.id_tcc ||

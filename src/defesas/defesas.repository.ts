@@ -127,6 +127,12 @@ export class DefesasRepository {
 		});
 	}
 
+	/** Local replicado em todas as linhas (membros) da defesa da fase. */
+	async atualizarLocal(idTcc: number, fase: number, local: string | null): Promise<number> {
+		const [linhasAfetadas] = await this.defesaModel.update({ local }, { where: { id_tcc: idTcc, fase } });
+		return linhasAfetadas;
+	}
+
 	async verificarDefesaExiste(idTcc: number, membroBanca: string | null = null): Promise<boolean> {
 		const whereClause: Record<string, unknown> = { id_tcc: idTcc };
 		if (membroBanca) whereClause.membro_banca = membroBanca;
