@@ -10,7 +10,7 @@ import {
 	type ConvitePendencia,
 	type DefesaPendencia,
 } from "../common/pendencias-tcc";
-import { hojeIso } from "../common/prazos-tcc";
+import { agoraParede, hojeIso } from "../common/prazos-tcc";
 import { PrazosTccService } from "../ofertas-tcc/prazos-tcc.service";
 import { DicenteEntity, DocenteEntity, OrientacaoEntity, TrabalhoConclusaoEntity } from "../database/entities";
 import { DashboardRepository } from "./dashboard.repository";
@@ -488,7 +488,8 @@ export class DashboardService {
 
 		const dias = filtros.dias ? parseInt(filtros.dias, 10) : undefined;
 		if (dias !== undefined && !Number.isNaN(dias)) {
-			const agora = new Date();
+			// data_defesa é hora de parede gravada como UTC: compara com o agora de Chapecó no mesmo formato.
+			const agora = new Date(`${agoraParede()}:00Z`);
 			const limite = new Date(agora.getTime() + dias * 24 * 60 * 60 * 1000);
 			condicoesData.push({ data_defesa: { [Op.gte]: agora, [Op.lte]: limite } });
 		}
