@@ -21,7 +21,7 @@
 
 const { Client } = require("pg");
 const path = require("path");
-require("dotenv").config({ path: path.join(__dirname, "../.env") });
+require(path.join(__dirname, "../src/config/carregar-env"));
 
 const DRY_RUN = process.argv.includes("--dry-run");
 const INCLUIR_REPROVACOES = process.argv.includes("--incluir-reprovacoes");

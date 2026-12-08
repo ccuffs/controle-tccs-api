@@ -1,4 +1,4 @@
-require("dotenv").config();
+require("./carregar-env");
 
 module.exports = {
 	development: {

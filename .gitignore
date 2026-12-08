@@ -146,3 +146,6 @@ src/public/*
 
 # Scripts locais (não versionados)
 scripts/atualizar-senhas.js
+
+.env.*
+!.env.example

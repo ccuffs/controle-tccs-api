@@ -6,7 +6,7 @@
  */
 
 const path = require("path");
-require("dotenv").config({ path: path.join(__dirname, "../.env") });
+require(path.join(__dirname, "../src/config/carregar-env"));
 const Sequelize = require("sequelize");
 const ldap = require("ldapjs");
 
