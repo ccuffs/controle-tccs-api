@@ -5,7 +5,7 @@ import { AnoSemestreService } from "../ano-semestre/ano-semestre.service";
 import { usuarioAuditoriaAtual } from "../common/auditoria/contexto-auditoria";
 import { CONVITE_ENCERRADO_DESISTENCIA } from "../common/desistencia";
 import { agoraParede } from "../common/prazos-tcc";
-import { calcularHorarios } from "../defesas/defesas.service";
+import { restaurarHorariosBanca } from "../common/horarios-banca";
 import { AvisosTccService, SituacaoDefesa } from "../notificacoes/avisos-tcc.service";
 
 interface TccDesistencia {
@@ -43,10 +43,6 @@ export interface ResultadoDesistencia {
 
 /** "AAAA-MM-DDTHH:MM" da defesa (hora de parede gravada como UTC). */
 const parede = (d: Date) => new Date(d).toISOString().slice(0, 16);
-const minutosDoDia = (hora: string) => {
-	const [h, m] = hora.split(":").map(Number);
-	return h * 60 + m;
-};
 
 /**
  * Desistência do TCC. Ao marcar:
@@ -126,7 +122,13 @@ export class DesistenciaService {
 
 				if (comData?.data_defesa) {
 					for (const membro of new Set(defesa.map((l) => l.membro_banca))) {
-						resultado.horarios_restaurados += await this.restaurarDisponibilidade(tcc, faseDefesa, membro, comData.data_defesa, agora, t);
+						resultado.horarios_restaurados += await restaurarHorariosBanca(
+							this.sequelize,
+							{ ano: tcc.ano, semestre: tcc.semestre, id_curso: tcc.id_curso, fase: faseDefesa },
+							membro,
+							comData.data_defesa,
+							t,
+						);
 					}
 				}
 			}
@@ -171,54 +173,5 @@ export class DesistenciaService {
 			);
 		});
 		await this.avisos.tccReativado(idTcc);
-	}
-
-	/**
-	 * Devolve ao docente o horário da defesa e os vizinhos de ±30 min (retirados no agendamento),
-	 * sem horários passados, fora da grade ou a até 30 min de outra defesa agendada dele.
-	 * Retorna quantos horários foram inseridos.
-	 */
-	private async restaurarDisponibilidade(
-		tcc: TccDesistencia,
-		fase: number,
-		codigoDocente: string,
-		dataDefesa: Date,
-		agora: string,
-		t: Transaction,
-	): Promise<number> {
-		const iso = new Date(dataDefesa).toISOString();
-		const data = iso.slice(0, 10);
-		const hora = iso.slice(11, 19);
-		const { horaAnterior, horaPosterior, naGrade } = calcularHorarios(hora);
-		if (!naGrade) return 0;
-
-		const outras = await this.sequelize.query<{ data_defesa: Date }>(
-			`SELECT DISTINCT data_defesa FROM public.defesa
-			  WHERE membro_banca = :codigoDocente AND data_defesa IS NOT NULL AND id_tcc <> :idTcc
-			    AND data_defesa::date = :data::date`,
-			{ replacements: { codigoDocente, idTcc: tcc.id, data }, type: QueryTypes.SELECT, transaction: t },
-		);
-		const ocupados = outras.map((o) => minutosDoDia(new Date(o.data_defesa).toISOString().slice(11, 16)));
-
-		let inseridos = 0;
-		for (const h of [hora, horaAnterior, horaPosterior]) {
-			if (!h) continue;
-			if (`${data}T${h.slice(0, 5)}` <= agora) continue;
-			if (ocupados.some((m) => Math.abs(m - minutosDoDia(h)) <= 30)) continue;
-			const linhas = await this.sequelize.query<{ hora_defesa: string }>(
-				`INSERT INTO public.docente_disponibilidade_banca
-				   (ano, semestre, id_curso, fase, codigo_docente, data_defesa, hora_defesa, "createdAt", "updatedAt")
-				 VALUES (:ano, :semestre, :id_curso, :fase, :codigoDocente, :data, :hora, now(), now())
-				 ON CONFLICT DO NOTHING
-				 RETURNING hora_defesa`,
-				{
-					replacements: { ano: tcc.ano, semestre: tcc.semestre, id_curso: tcc.id_curso, fase, codigoDocente, data, hora: h },
-					type: QueryTypes.SELECT,
-					transaction: t,
-				},
-			);
-			inseridos += linhas.length;
-		}
-		return inseridos;
 	}
 }

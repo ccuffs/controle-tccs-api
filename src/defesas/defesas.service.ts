@@ -8,61 +8,16 @@ import { DocentesRepository } from "../docentes/docentes.repository";
 import { escaparHtml } from "../common/escapar-html";
 import { exigirTccAtivo } from "../common/desistencia";
 import { agoraParede } from "../common/prazos-tcc";
+import { calcularHorarios } from "../common/horarios-banca";
 import { AvisosTccService } from "../notificacoes/avisos-tcc.service";
 import { AdicionarMembroExternoDto } from "./dto/membro-externo.dto";
 import { AgendarDefesaDto } from "./dto/agendar-defesa.dto";
 import { AtualizarDefesaDto } from "./dto/atualizar-defesa.dto";
 import { CriarDefesaDto } from "./dto/criar-defesa.dto";
 import { GerenciarBancaDto } from "./dto/gerenciar-banca.dto";
-import { AutorBanca, DefesasRepository, FiltrosDefesas, HorariosAdjacentes } from "./defesas.repository";
+import { AutorBanca, DefesasRepository, FiltrosDefesas } from "./defesas.repository";
 
-/** Porta dos horários auxiliares de src/services/defesa-service.js. Grade de horários
- * das bancas vai de 13:30 a 21:30 em intervalos de 30 minutos. */
-function calcularHorarioAnterior(hora: string): string | null {
-	const [horas, minutos] = hora.split(":").map(Number);
-	let horaAnterior = horas;
-	let minutoAnterior = minutos - 30;
-
-	if (minutoAnterior < 0) {
-		minutoAnterior = 30;
-		horaAnterior -= 1;
-	}
-
-	if (horaAnterior < 13 || (horaAnterior === 13 && minutoAnterior < 30)) {
-		return null;
-	}
-
-	return `${horaAnterior.toString().padStart(2, "0")}:${minutoAnterior.toString().padStart(2, "0")}:00`;
-}
-
-function calcularHorarioPosterior(hora: string): string | null {
-	const [horas, minutos] = hora.split(":").map(Number);
-	let proximaHora = horas;
-	let proximoMinuto = minutos + 30;
-
-	if (proximoMinuto >= 60) {
-		proximoMinuto = 0;
-		proximaHora += 1;
-	}
-
-	if (proximaHora > 21 || (proximaHora === 21 && proximoMinuto > 30)) {
-		return null;
-	}
-
-	return `${proximaHora.toString().padStart(2, "0")}:${proximoMinuto.toString().padStart(2, "0")}:00`;
-}
-
-/** Horário da grade das bancas (13:30 a 21:30, minutos 00 ou 30). A coordenação e o orientador
- * podem marcar defesa fora dela (ex.: banca matutina), e esse horário não vira disponibilidade. */
-function horarioNaGrade(hora: string): boolean {
-	const [horas, minutos] = hora.split(":").map(Number);
-	const total = horas * 60 + minutos;
-	return (minutos === 0 || minutos === 30) && total >= 13 * 60 + 30 && total <= 21 * 60 + 30;
-}
-
-export function calcularHorarios(hora: string): HorariosAdjacentes {
-	return { horaAnterior: calcularHorarioAnterior(hora), horaPosterior: calcularHorarioPosterior(hora), naGrade: horarioNaGrade(hora) };
-}
+export { calcularHorarios };
 
 async function converterImagemBase64(caminhoImagem: string): Promise<string> {
 	try {

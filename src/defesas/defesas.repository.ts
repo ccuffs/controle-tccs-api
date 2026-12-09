@@ -11,6 +11,7 @@ import {
 	OrientacaoEntity,
 	TrabalhoConclusaoEntity,
 } from "../database/entities";
+import { HorariosAdjacentes, OfertaHorarios, restaurarHorariosBanca, retirarHorariosBanca } from "../common/horarios-banca";
 
 /** Média mínima para aprovação na defesa (mesma regra da ata). */
 const MEDIA_APROVACAO = 6;
@@ -24,12 +25,7 @@ export interface FiltrosDefesas {
 	membro_banca?: string;
 }
 
-export interface HorariosAdjacentes {
-	horaAnterior: string | null;
-	horaPosterior: string | null;
-	/** O horário está na grade das bancas (fora dela, não há disponibilidade a restaurar). */
-	naGrade: boolean;
-}
+export type { HorariosAdjacentes };
 
 export interface DadosAgendamento {
 	id_tcc: number;
@@ -249,30 +245,15 @@ export class DefesasRepository {
 			const horario = iso ? calcularHorarios(iso.split("T")[1].substring(0, 8)) : null;
 
 			// Defesa fora da grade (ex.: banca matutina) não devolve disponibilidade ao docente.
-			if (iso && horario?.naGrade) {
-				const data = iso.split("T")[0];
-				const hora = iso.split("T")[1].substring(0, 8);
-				const { horaAnterior, horaPosterior } = horario;
+			if (defesa.data_defesa && horario?.naGrade) {
 				const trabalhoConclusao = defesa.trabalhoConclusao!;
-
-				const dadosBase = {
+				const oferta: OfertaHorarios = {
 					ano: trabalhoConclusao.ano,
 					semestre: trabalhoConclusao.semestre,
 					id_curso: trabalhoConclusao.id_curso,
 					fase: trabalhoConclusao.fase,
-					codigo_docente: membroBanca,
-					data_defesa: data,
 				};
-
-				await this.disponibilidadeModel.create({ ...dadosBase, hora_defesa: hora }, { transaction: t });
-
-				if (horaAnterior) {
-					await this.disponibilidadeModel.create({ ...dadosBase, hora_defesa: horaAnterior }, { transaction: t });
-				}
-
-				if (horaPosterior) {
-					await this.disponibilidadeModel.create({ ...dadosBase, hora_defesa: horaPosterior }, { transaction: t });
-				}
+				await restaurarHorariosBanca(this.sequelize, oferta, membroBanca, defesa.data_defesa, t);
 			}
 
 			await t.commit();
@@ -375,6 +356,41 @@ export class DefesasRepository {
 		});
 	}
 
+	/** Data e hora da defesa de cada membro da banca (orientador incluído), ou null sem data. */
+	private async horariosDaBanca(idTcc: number, fase: number, t: Transaction): Promise<Map<string, Date | null>> {
+		const linhas = await this.defesaModel.findAll({
+			where: { id_tcc: idTcc, fase },
+			attributes: ["membro_banca", "data_defesa"],
+			transaction: t,
+		});
+		return new Map(linhas.map((l) => [l.membro_banca, l.data_defesa ? new Date(l.data_defesa) : null]));
+	}
+
+	/**
+	 * Mantém a disponibilidade dos docentes em dia com a banca: quem saiu da defesa, ou teve a data
+	 * mudada ou apagada (cancelamento), recebe de volta os horários da data antiga; quem entrou, ou
+	 * ficou com data nova, perde os horários da data nova. Roda com a banca já gravada: na devolução,
+	 * a nova data conta como defesa do docente (remarcar de 18:00 para 18:30 devolve só 17:30).
+	 */
+	private async ajustarDisponibilidade(
+		idTcc: number,
+		antes: Map<string, Date | null>,
+		depois: Map<string, Date | null>,
+		t: Transaction,
+	): Promise<void> {
+		const mesmaData = (a?: Date | null, b?: Date | null) => (a?.getTime() ?? null) === (b?.getTime() ?? null);
+		const liberar = [...antes].filter(([codigo, data]) => data && !mesmaData(data, depois.get(codigo)));
+		const ocupar = [...depois].filter(([codigo, data]) => data && !mesmaData(data, antes.get(codigo)));
+		if (liberar.length === 0 && ocupar.length === 0) return;
+
+		// Mesma oferta do agendamento e da exclusão (a do TCC).
+		const tcc = await this.trabalhoConclusaoModel.findOne({ where: { id: idTcc }, attributes: ["ano", "semestre", "id_curso", "fase"], transaction: t });
+		if (!tcc) return;
+		const oferta: OfertaHorarios = { ano: tcc.ano, semestre: tcc.semestre, id_curso: tcc.id_curso, fase: tcc.fase };
+		for (const [codigo, data] of liberar) await restaurarHorariosBanca(this.sequelize, oferta, codigo, data!, t);
+		for (const [codigo, data] of ocupar) await retirarHorariosBanca(this.sequelize, oferta, codigo, data!, t);
+	}
+
 	async gerenciarBancaDefesa(dados: DadosGerenciarBanca): Promise<{
 		sucesso: boolean;
 		membros_adicionados: number;
@@ -399,6 +415,7 @@ export class DefesasRepository {
 
 			const dataAtual = new Date().toISOString();
 			const mensagemPadrao = `Informado ${informadoPor(autor)}`;
+			const horariosAntes = await this.horariosDaBanca(id_tcc, Number(fase), t);
 
 			for (const membroExistente of membros_existentes) {
 				if (!membros_novos.includes(membroExistente)) {
@@ -492,6 +509,8 @@ export class DefesasRepository {
 					}
 				}
 			}
+
+			await this.ajustarDisponibilidade(id_tcc, horariosAntes, await this.horariosDaBanca(id_tcc, Number(fase), t), t);
 
 			await t.commit();
 			return {
