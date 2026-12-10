@@ -1,4 +1,4 @@
-import { Injectable } from "@nestjs/common";
+import { Injectable, UnprocessableEntityException } from "@nestjs/common";
 import * as fs from "fs";
 import pdfParse from "pdf-parse";
 
@@ -46,8 +46,16 @@ export class PdfDicentesService {
 			console.warn("pdfjs falhou ao ler PDF, tentando pdf-parse:", (error as Error).message);
 		}
 
-		const data = await pdfParse(dataBuffer);
-		return data?.text ?? "";
+		try {
+			const data = await pdfParse(dataBuffer);
+			return data?.text ?? "";
+		} catch (error) {
+			// PDF ilegível é erro de entrada, não do servidor (SEG-12): o detalhe fica só no log.
+			console.warn("pdf-parse falhou ao ler PDF:", (error as Error).message);
+			throw new UnprocessableEntityException({
+				message: "Não foi possível ler o PDF. Confira se é a lista de alunos exportada do sistema acadêmico.",
+			});
+		}
 	}
 
 	/** "Turma: 01 (45 alunos)" no cabeçalho da lista do SIGAA. */

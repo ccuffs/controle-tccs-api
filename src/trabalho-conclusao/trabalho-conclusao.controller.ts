@@ -226,7 +226,15 @@ export class TrabalhoConclusaoController {
 		if (papel === "discente" && dadosAtualizados.id_curso !== undefined && dadosAtualizados.id_curso !== null) {
 			await this.exigirCursoDoDiscente(await this.exigirMatricula(usuario.id as string), dadosAtualizados.id_curso);
 		}
-		const permitidos = await this.trabalhoConclusaoService.filtrarCamposPorPapel(Number(id), dadosAtualizados, papel);
+		// Aprovação do projeto/TCC: só o orientador principal (o coorientador grava o resto).
+		const orientadorPrincipal =
+			papel === "docente" && (await this.permissoesService.orientadorPrincipalDoTcc(usuario.id as string, Number(id)));
+		const permitidos = await this.trabalhoConclusaoService.filtrarCamposPorPapel(
+			Number(id),
+			dadosAtualizados,
+			papel,
+			orientadorPrincipal,
+		);
 		const trabalhoAtualizado = await this.trabalhoConclusaoService.atualizarTrabalhoConclusao(Number(id), permitidos);
 
 		if (!trabalhoAtualizado) {

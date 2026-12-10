@@ -36,20 +36,8 @@ export class AuthRepository {
 		await this.usuarioModel.increment("token_versao", { by: 1, where: { id: userId } });
 	}
 
-	/**
-	 * Vincula o registro do docente ao usuário autenticado caso `id_usuario`
-	 * ainda seja nulo. Executado de forma silenciosa no login (lazy binding):
-	 * evita que docentes que nunca tiveram `id_usuario` preenchido recebam
-	 * "Docente não encontrado para este usuário" ao tentar acessar os convites.
-	 */
-	async vincularDocenteAoUsuario(email: string, idUsuario: string): Promise<void> {
-		try {
-			await this.docenteModel.update(
-				{ id_usuario: idUsuario },
-				{ where: { email, id_usuario: null } },
-			);
-		} catch {
-			// Silencioso: não bloqueia o login se a vinculação falhar.
-		}
+	/** Docentes cadastrados com este e-mail (vinculados ou não). */
+	async buscarDocentesPorEmail(email: string): Promise<DocenteEntity[]> {
+		return this.docenteModel.findAll({ where: { email } });
 	}
 }

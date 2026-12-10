@@ -24,6 +24,9 @@ const FAIXA_POR_FASE: Record<number, { inicio: number; fim: number }> = {
 	2: { inicio: 6, fim: 8 },
 };
 
+/** Maior etapa gravável: a finalizada do TCC II (9). */
+export const ETAPA_MAXIMA = FAIXA_POR_FASE[2].fim + 1;
+
 /** Etapa a partir da qual o discente deve ter enviado os convites de banca da fase. */
 export const ETAPA_CONVITE_BANCA: Record<number, number> = { 1: 4, 2: 7 };
 

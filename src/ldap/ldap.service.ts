@@ -11,6 +11,20 @@ export interface EntradaLdap {
 /** LDAP desabilitado (LDAP_ENABLED=false), fora do ar ou recusando a conexão/bind. */
 export class LdapIndisponivelError extends Error {}
 
+/**
+ * Leitura única do LDAP_ENABLED (ignora maiúsculas e espaços):
+ * "true", "1" ou ausente → ligado; "false" ou "0" → desligado.
+ * Qualquer outro valor, inclusive vazio, lança erro: a API não sobe (ver main.ts),
+ * em vez de cair no login local por um erro de digitação.
+ */
+export function ldapHabilitado(valor: string | undefined = process.env.LDAP_ENABLED): boolean {
+	if (valor === undefined) return true;
+	const normalizado = valor.trim().toLowerCase();
+	if (normalizado === "true" || normalizado === "1") return true;
+	if (normalizado === "false" || normalizado === "0") return false;
+	throw new Error(`LDAP_ENABLED inválido ("${valor}"): use true, false, 1 ou 0 (ou remova a variável para ligar o LDAP).`);
+}
+
 const TEMPO_CONEXAO_MS = 3000;
 const TEMPO_TOTAL_MS = 8000;
 
@@ -43,8 +57,7 @@ export class LdapService {
 	private readonly logger = new Logger(LdapService.name);
 
 	habilitado(): boolean {
-		const enabled = process.env.LDAP_ENABLED;
-		return enabled === undefined || enabled === "true" || enabled === "1";
+		return ldapHabilitado();
 	}
 
 	/** Busca entradas pelo filtro já montado (valores devem vir escapados). */

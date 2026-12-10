@@ -11,8 +11,17 @@ import cors from "cors";
 import helmet from "helmet";
 import { join } from "path";
 import { AppModule } from "./app.module";
+import { ldapHabilitado } from "./ldap/ldap.service";
 
 async function bootstrap() {
+	// LDAP_ENABLED com valor inválido (inclusive vazio) não pode virar login local em silêncio.
+	try {
+		ldapHabilitado();
+	} catch (erro) {
+		console.error(`[config] ${(erro as Error).message}`);
+		process.exit(1);
+	}
+
 	const app = await NestFactory.create<NestExpressApplication>(AppModule);
 
 	// Atrás de proxy reverso (nginx etc.), TRUST_PROXY faz req.ip ser o IP do visitante

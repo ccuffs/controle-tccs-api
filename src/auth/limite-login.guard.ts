@@ -1,7 +1,10 @@
 import { ExecutionContext, HttpException, HttpStatus, Injectable } from "@nestjs/common";
 import { ThrottlerGuard, ThrottlerLimitDetail, ThrottlerOptions } from "@nestjs/throttler";
 
-/** Tentativas de login por ID UFFS: 10 a cada 5 minutos; ao passar disso, 5 minutos de bloqueio. */
+/**
+ * Tentativas de login por ID UFFS e IP: 10 a cada 5 minutos; ao passar disso, 5 minutos de bloqueio.
+ * A chave inclui o IP para que um IP de fora não bloqueie o ID de outra pessoa (SEG-04).
+ */
 export const LIMITE_LOGIN: ThrottlerOptions = {
 	name: "login",
 	limit: 10,
@@ -26,8 +29,8 @@ export const LIMITE_LOGIN_IP: ThrottlerOptions = {
 
 /**
  * Limita as tentativas de login contra força bruta de senha (LDAP ou local), por ID UFFS informado
- * (LIMITE_LOGIN) e por IP (LIMITE_LOGIN_IP). O limite por ID não depende do IP: atrás de um proxy mal
- * configurado, todos chegariam com o mesmo IP, e por isso o teto por IP é bem mais alto.
+ * e IP (LIMITE_LOGIN) e por IP (LIMITE_LOGIN_IP). Atrás de um proxy sem TRUST_PROXY, todos chegam com
+ * o IP do proxy: o limite por ID volta a valer para todos juntos, e por isso o teto por IP é bem mais alto.
  */
 @Injectable()
 export class LimiteLoginGuard extends ThrottlerGuard {
@@ -39,7 +42,7 @@ export class LimiteLoginGuard extends ThrottlerGuard {
 	protected async getTracker(req: Record<string, unknown>): Promise<string> {
 		const corpo = req.body as { userId?: unknown } | undefined;
 		const userId = typeof corpo?.userId === "string" ? corpo.userId.trim().toLowerCase() : "";
-		return `login:${userId}`;
+		return `login:${userId}:${String(req.ip ?? "")}`;
 	}
 
 	protected async throwThrottlingException(_context: ExecutionContext, detalhe: ThrottlerLimitDetail): Promise<void> {

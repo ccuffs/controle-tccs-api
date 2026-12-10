@@ -313,6 +313,45 @@ export class ProvisionamentoUsuarioService {
 		return usuario;
 	}
 
+	/**
+	 * Usuário já cadastrado com o código ou o e-mail do docente (SEG-06). Nunca vincula
+	 * quem já é discente ou admin (`em_uso`). Com o LDAP ligado, o usuário só é aceito se o
+	 * LDAP confirmar o uid e o e-mail do docente for o `mail` dele (ou o `uffsEmailAlternativo`,
+	 * com o mesmo nome); sem confirmação, segue a busca normal (`resolverIdUffs`). Com o LDAP
+	 * desligado (homologação/local), vale o usuário encontrado.
+	 */
+	private async usuarioExistenteDoDocente(docente: DocenteEntity, transaction: Transaction): Promise<ResultadoIdUffs | null> {
+		const usuario =
+			(await this.usuarioModel.findByPk(docente.codigo, { transaction })) ??
+			(docente.email ? await this.usuarioModel.findOne({ where: { email: docente.email }, transaction }) : null);
+		if (!usuario) return null;
+		const id = usuario.id as string;
+
+		const [discente, gruposBloqueados] = await Promise.all([
+			this.dicenteModel.count({ where: { id_usuario: id }, transaction }),
+			this.usuarioGrupoModel.count({
+				where: { id_usuario: id, id_grupo: [Permissoes.GRUPOS.ADMIN, Permissoes.GRUPOS.ESTUDANTE] },
+				transaction,
+			}),
+		]);
+		if (discente > 0 || gruposBloqueados > 0) return { id: null, motivo: "em_uso" };
+
+		if (!this.ldapService.habilitado()) return { id, motivo: "existente" };
+
+		try {
+			const entrada = await this.buscarUid(normalizarId(id));
+			const email = (docente.email ?? "").trim().toLowerCase();
+			const igual = (e: string | null) => Boolean(email) && (e ?? "").trim().toLowerCase() === email;
+			if (entrada && (igual(entrada.mail) || (igual(entrada.uffsEmailAlternativo) && mesmoNome(entrada.cn, docente.nome)))) {
+				return { id, motivo: "existente", emailLdap: entrada.mail };
+			}
+			return null;
+		} catch (erro) {
+			if (erro instanceof LdapIndisponivelError) return { id: null, motivo: "ldap_indisponivel" };
+			throw erro;
+		}
+	}
+
 	/** Núcleo comum de discentes e docentes. `existente`: busca de usuário já cadastrado (docentes). */
 	private async garantirAcesso(
 		registro: Registro,
@@ -320,7 +359,7 @@ export class ProvisionamentoUsuarioService {
 		idCurso: number | number[] | null | undefined,
 		transaction: Transaction,
 		idInformado?: string | null,
-		existente?: () => Promise<UsuarioEntity | null>,
+		existente?: () => Promise<ResultadoIdUffs | null>,
 	): Promise<ResultadoIdUffs> {
 		let resultado: ResultadoIdUffs;
 		const vincular = !registro.idUsuario;
@@ -343,9 +382,8 @@ export class ProvisionamentoUsuarioService {
 			resultado = await this.verificarInformado(idInformado);
 		} else {
 			const encontrado = existente ? await existente() : null;
-			resultado = encontrado
-				? { id: encontrado.id, motivo: "existente" }
-				: await this.resolverIdUffs({ email: registro.email, nome: registro.nome, tipo: registro.tipo });
+			resultado =
+				encontrado ?? (await this.resolverIdUffs({ email: registro.email, nome: registro.nome, tipo: registro.tipo }));
 		}
 
 		if (!resultado.id && resultado.motivo === "ldap_indisponivel" && discente && semConfirmacao) {
@@ -402,7 +440,8 @@ export class ProvisionamentoUsuarioService {
 	/**
 	 * Garante o usuário do docente com os grupos informados (ORIENTADOR/BANCA) e grava
 	 * `docente.id_usuario`. Ordem: id_usuario do docente → ID informado → usuário já
-	 * existente com o código ou o e-mail do docente → e-mail institucional/LDAP. Sem ID,
+	 * existente com o código ou o e-mail do docente (ver `usuarioExistenteDoDocente`) →
+	 * e-mail institucional/LDAP. Sem ID,
 	 * não cria usuário (o front mostra o aviso para completar depois).
 	 */
 	garantirAcessoDocente(
@@ -425,9 +464,7 @@ export class ProvisionamentoUsuarioService {
 			idCurso,
 			transaction,
 			idInformado,
-			async () =>
-				(await this.usuarioModel.findByPk(docente.codigo, { transaction })) ??
-				(docente.email ? await this.usuarioModel.findOne({ where: { email: docente.email }, transaction }) : null),
+			() => this.usuarioExistenteDoDocente(docente, transaction),
 		);
 	}
 

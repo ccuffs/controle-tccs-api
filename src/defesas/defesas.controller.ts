@@ -29,8 +29,9 @@ import { PermissoesService } from "../permissoes/permissoes.service";
 import { AdicionarMembroExternoDto } from "./dto/membro-externo.dto";
 import { AgendarDefesaDto } from "./dto/agendar-defesa.dto";
 import { AlterarLocalDefesaDto } from "./dto/alterar-local-defesa.dto";
-import { AtualizarDefesaDto } from "./dto/atualizar-defesa.dto";
+import { AtualizarDefesaDto, RegistrarAvaliacaoDto } from "./dto/atualizar-defesa.dto";
 import { CriarDefesaDto } from "./dto/criar-defesa.dto";
+import { FasePipe } from "../common/pipes/fase.pipe";
 import { GerenciarBancaDto } from "./dto/gerenciar-banca.dto";
 import { DefesasService } from "./defesas.service";
 import { FiltrosDefesas } from "./defesas.repository";
@@ -265,7 +266,7 @@ export class DefesasController {
 	@RequerPermissao(Permissoes.TRABALHO_CONCLUSAO.EDITAR)
 	async registraAvaliacaoDefesa(
 		@Param("id_tcc") idTcc: string,
-		@Body("avaliacao") avaliacao: number,
+		@Body() { avaliacao }: RegistrarAvaliacaoDto,
 		@UsuarioAtual() usuario: UsuarioEntity,
 	) {
 		await this.exigirCoordenacaoOuOrientador(Number(idTcc), usuario.id as string);
@@ -306,8 +307,12 @@ export class DefesasController {
 	@UseGuards(GruposGuard)
 	@RequerGrupo(Permissoes.GRUPOS.PROFESSOR_CCR, Permissoes.GRUPOS.ADMIN)
 	@RequerPermissao(Permissoes.TRABALHO_CONCLUSAO.DELETAR)
-	async deletaDefesa(@Param("id_tcc") idTcc: string, @Param("membro_banca") membroBanca: string, @Param("fase") fase: string) {
-		const resultado = await this.defesasService.deletarDefesa(Number(idTcc), membroBanca, Number(fase));
+	async deletaDefesa(
+		@Param("id_tcc") idTcc: string,
+		@Param("membro_banca") membroBanca: string,
+		@Param("fase", FasePipe) fase: number,
+	) {
+		const resultado = await this.defesasService.deletarDefesa(Number(idTcc), membroBanca, fase);
 
 		if (!resultado.sucesso) {
 			throw new HttpException({ message: resultado.motivo }, 404);
@@ -332,7 +337,7 @@ export class DefesasController {
 	@Header("Content-Type", "text/html; charset=utf-8")
 	async gerarAtaDefesa(
 		@Param("id_tcc") idTcc: string,
-		@Param("fase") fase: string,
+		@Param("fase", FasePipe) fase: number,
 		@Query("local") local: string | undefined,
 		@Res() res: Response,
 		@UsuarioAtual() usuario: UsuarioEntity,
@@ -348,7 +353,7 @@ export class DefesasController {
 			await this.exigirPropriedadeTcc(Number(idTcc), usuario.id as string);
 		}
 
-		const html = await this.defesasService.gerarAtaDefesa(Number(idTcc), Number(fase), local);
+		const html = await this.defesasService.gerarAtaDefesa(Number(idTcc), fase, local);
 		res.send(html);
 	}
 
@@ -379,9 +384,9 @@ export class DefesasController {
 		@UsuarioAtual() usuario: UsuarioEntity,
 		@Param("id_tcc") idTcc: string,
 		@Param("codigo_docente") codigoDocente: string,
-		@Param("fase") fase: string,
+		@Param("fase", FasePipe) fase: number,
 	) {
-		await this.defesasService.removerMembroExterno(usuario.id as string, Number(idTcc), codigoDocente, Number(fase));
+		await this.defesasService.removerMembroExterno(usuario.id as string, Number(idTcc), codigoDocente, fase);
 		return { message: "Membro externo removido da banca com sucesso" };
 	}
 }

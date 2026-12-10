@@ -27,7 +27,8 @@ import { ENTITIES } from "./entities";
 				password: config.get<string>("DBPASS"),
 				database: config.get<string>("DBNAME"),
 				schema: "public",
-				logging: config.get<string>("NODE_ENV", "development") === "development" ? console.log : false,
+				// SQL no log só com DB_LOG=true: as consultas levam dados pessoais e hashes.
+				logging: config.get<string>("DB_LOG", "false").trim().toLowerCase() === "true" ? console.log : false,
 				models: ENTITIES,
 				autoLoadModels: true,
 				synchronize: false,

@@ -26,6 +26,7 @@ import { PermissoesService } from "../permissoes/permissoes.service";
 import { ConvitesService } from "./convites.service";
 import { FiltrosConvites } from "./convites.repository";
 import { CriarConviteDto } from "./dto/criar-convite.dto";
+import { ResponderConviteDto } from "./dto/responder-convite.dto";
 import { EscopoCurso } from "../common/escopo-curso/escopo-curso";
 import { CONVITE_ENCERRADO_COORDENACAO, ORIENTACAO_REMOVIDA } from "../common/convites";
 
@@ -147,9 +148,7 @@ export class ConvitesController {
 		@Param("id") id: string,
 		@Param("codigo_docente") codigoDocente: string,
 		@Param("fase") fase: string,
-		@Body("aceito") aceito: boolean,
-		@Body("mensagem_feedback") mensagemFeedback: unknown,
-		@Body("id_tema_tcc") idTema: unknown,
+		@Body() { aceito, mensagem_feedback: mensagemFeedback, id_tema_tcc: idTema }: ResponderConviteDto,
 		@UsuarioAtual() usuario: UsuarioEntity,
 	) {
 		// Tema confirmado no aceite: ausente mantém o do convite; null tira; inteiro troca.

@@ -10,7 +10,7 @@ module.exports = {
 					descricao:
 						"Como melhorar o treinamento de modelos de linguagem com anotadores de diferentes perfis geograficos e sociais",
 					id_area_tcc: 1,
-					codigo_docente: "guilherme.dalbianco",
+					codigo_docente: "docente76",
 					ativo: true,
 					createdAt: new Date(),
 					updatedAt: new Date(),
@@ -19,7 +19,7 @@ module.exports = {
 					id: 2,
 					descricao: "IA em esportes de alto rendimento ",
 					id_area_tcc: 1,
-					codigo_docente: "guilherme.dalbianco",
+					codigo_docente: "docente76",
 					ativo: true,
 					createdAt: new Date(),
 					updatedAt: new Date(),
@@ -28,7 +28,7 @@ module.exports = {
 					id: 3,
 					descricao: "IA em dados da saúde",
 					id_area_tcc: 1,
-					codigo_docente: "guilherme.dalbianco",
+					codigo_docente: "docente76",
 					ativo: true,
 					createdAt: new Date(),
 					updatedAt: new Date(),
@@ -38,7 +38,7 @@ module.exports = {
 					descricao:
 						"Geração de código / implementação de linguagens de programação.",
 					id_area_tcc: 2,
-					codigo_docente: "samuel.feitosa",
+					codigo_docente: "docente75",
 					ativo: true,
 					createdAt: new Date(),
 					updatedAt: new Date(),
@@ -48,7 +48,7 @@ module.exports = {
 					descricao:
 						"Aplicação de IA na área da saúde / Geração de código com LLMs.",
 					id_area_tcc: 3,
-					codigo_docente: "samuel.feitosa",
+					codigo_docente: "docente75",
 					ativo: true,
 					createdAt: new Date(),
 					updatedAt: new Date(),
@@ -58,7 +58,7 @@ module.exports = {
 					descricao:
 						"Diversos sub-projetos relacionados ao protocolo MQTT",
 					id_area_tcc: 4,
-					codigo_docente: "marco.spohn",
+					codigo_docente: "docente67",
 					ativo: true,
 					createdAt: new Date(),
 					updatedAt: new Date(),
@@ -68,7 +68,7 @@ module.exports = {
 					descricao:
 						"Redes quânticas: realizar um levantamento sistemático da literatura (survey)",
 					id_area_tcc: 4,
-					codigo_docente: "marco.spohn",
+					codigo_docente: "docente67",
 					ativo: true,
 					createdAt: new Date(),
 					updatedAt: new Date(),
@@ -78,7 +78,7 @@ module.exports = {
 					descricao:
 						"Distribuição de chave quântica: realizar um levantamento sistemático da literatura (survey)",
 					id_area_tcc: 4,
-					codigo_docente: "marco.spohn",
+					codigo_docente: "docente67",
 					ativo: true,
 					createdAt: new Date(),
 					updatedAt: new Date(),
@@ -88,7 +88,7 @@ module.exports = {
 					descricao:
 						"Projetos relacionados com problemas de sincronização do tempo em modelos distribuídos, composição de modelos, aplicações da simulação computacional.",
 					id_area_tcc: 5,
-					codigo_docente: "braulio",
+					codigo_docente: "docente74",
 					ativo: true,
 					createdAt: new Date(),
 					updatedAt: new Date(),
@@ -98,7 +98,7 @@ module.exports = {
 					descricao:
 						"Cada projeto irá ter uma proposta específica a ser definida com o aluno",
 					id_area_tcc: 6,
-					codigo_docente: "raquel.pegoraro",
+					codigo_docente: "docente66",
 					ativo: true,
 					createdAt: new Date(),
 					updatedAt: new Date(),
@@ -108,7 +108,7 @@ module.exports = {
 					descricao:
 						"Projetos relacionadas a resolução de problemas ou desenvolvimento de solução em áreas de inovação e negócio de empresas de software/startups.",
 					id_area_tcc: 7,
-					codigo_docente: "raquel.pegoraro",
+					codigo_docente: "docente66",
 					ativo: true,
 					createdAt: new Date(),
 					updatedAt: new Date(),
@@ -117,7 +117,7 @@ module.exports = {
 					id: 12,
 					descricao: "Desenvolvimento de soluções de data analytics",
 					id_area_tcc: 8,
-					codigo_docente: "raquel.pegoraro",
+					codigo_docente: "docente66",
 					ativo: true,
 					createdAt: new Date(),
 					updatedAt: new Date(),
@@ -127,7 +127,7 @@ module.exports = {
 					descricao:
 						"Estudo de problemas e algoritmos envolvendo grafos",
 					id_area_tcc: 9,
-					codigo_docente: "andrei.braga",
+					codigo_docente: "docente68",
 					ativo: true,
 					createdAt: new Date(),
 					updatedAt: new Date(),
@@ -137,7 +137,7 @@ module.exports = {
 					descricao:
 						"Estudo de problemas e soluções envolvendo Pesquisa Operacional",
 					id_area_tcc: 10,
-					codigo_docente: "andrei.braga",
+					codigo_docente: "docente68",
 					ativo: true,
 					createdAt: new Date(),
 					updatedAt: new Date(),
@@ -146,7 +146,7 @@ module.exports = {
 					id: 15,
 					descricao: "Segurança em redes intra chip",
 					id_area_tcc: 11,
-					codigo_docente: "lcaimi",
+					codigo_docente: "docente72",
 					ativo: true,
 					createdAt: new Date(),
 					updatedAt: new Date(),
@@ -155,7 +155,7 @@ module.exports = {
 					id: 16,
 					descricao: "Automação de equipamentos ou processos",
 					id_area_tcc: 12,
-					codigo_docente: "lcaimi",
+					codigo_docente: "docente72",
 					ativo: true,
 					createdAt: new Date(),
 					updatedAt: new Date(),
@@ -165,7 +165,7 @@ module.exports = {
 					descricao:
 						"Estudo comparativo de novas linguagens de descrição de hardware",
 					id_area_tcc: 13,
-					codigo_docente: "lcaimi",
+					codigo_docente: "docente72",
 					ativo: true,
 					createdAt: new Date(),
 					updatedAt: new Date(),
@@ -175,7 +175,7 @@ module.exports = {
 					descricao:
 						"Processamento de Linguagem Natural: Sumarização de Textos; Simplificação de textos; Modelos de Linguagem; Detecção de tipos de texto (humor, propaganda, fakenews, etc); Análise de sentimentos; Extração de informações; Detecção de plágio; Análise de discurso; Processamento de fala.",
 					id_area_tcc: 14,
-					codigo_docente: "gian",
+					codigo_docente: "docente65",
 					ativo: true,
 					createdAt: new Date(),
 					updatedAt: new Date(),
@@ -184,7 +184,7 @@ module.exports = {
 					id: 19,
 					descricao: "Estudos e aplicações de LMs e LLMs",
 					id_area_tcc: 14,
-					codigo_docente: "gian",
+					codigo_docente: "docente65",
 					ativo: true,
 					createdAt: new Date(),
 					updatedAt: new Date(),
@@ -193,7 +193,7 @@ module.exports = {
 					id: 20,
 					descricao: "Aplicações de machine learning",
 					id_area_tcc: 15,
-					codigo_docente: "gian",
+					codigo_docente: "docente65",
 					ativo: true,
 					createdAt: new Date(),
 					updatedAt: new Date(),
@@ -202,7 +202,7 @@ module.exports = {
 					id: 21,
 					descricao: "Análise de dados / Ciência de Dados",
 					id_area_tcc: 15,
-					codigo_docente: "gian",
+					codigo_docente: "docente65",
 					ativo: true,
 					createdAt: new Date(),
 					updatedAt: new Date(),
@@ -212,7 +212,7 @@ module.exports = {
 					descricao:
 						"Explainable AI (xAI): estudo para entendimento do que os modelos, especialmente redes neurais, aprendem.",
 					id_area_tcc: 15,
-					codigo_docente: "gian",
+					codigo_docente: "docente65",
 					ativo: true,
 					createdAt: new Date(),
 					updatedAt: new Date(),
@@ -222,7 +222,7 @@ module.exports = {
 					descricao:
 						"Processamento de Imagens Tradicional ou com Machine Learning",
 					id_area_tcc: 16,
-					codigo_docente: "gian",
+					codigo_docente: "docente65",
 					ativo: true,
 					createdAt: new Date(),
 					updatedAt: new Date(),
@@ -232,7 +232,7 @@ module.exports = {
 					descricao:
 						"Extração de esquemas de dados não e semi-estruturados (NoSQL)",
 					id_area_tcc: 17,
-					codigo_docente: "duarte",
+					codigo_docente: "docente64",
 					ativo: true,
 					createdAt: new Date(),
 					updatedAt: new Date(),
@@ -242,7 +242,7 @@ module.exports = {
 					descricao:
 						"Extração de estrutura de textos gerados por usuários",
 					id_area_tcc: 18,
-					codigo_docente: "duarte",
+					codigo_docente: "docente64",
 					ativo: true,
 					createdAt: new Date(),
 					updatedAt: new Date(),
@@ -252,7 +252,7 @@ module.exports = {
 					descricao:
 						"Geração de modelos de predição para aplicações reais",
 					id_area_tcc: 19,
-					codigo_docente: "duarte",
+					codigo_docente: "docente64",
 					ativo: true,
 					createdAt: new Date(),
 					updatedAt: new Date(),
@@ -262,7 +262,7 @@ module.exports = {
 					descricao:
 						"Dimensionamento e Otimização de Redes Ópticas de Telecomunicações",
 					id_area_tcc: 20,
-					codigo_docente: "claunir.pavan",
+					codigo_docente: "docente73",
 					ativo: true,
 					createdAt: new Date(),
 					updatedAt: new Date(),
@@ -272,7 +272,7 @@ module.exports = {
 					descricao:
 						"Aprendizado de Máquina aplicado a problemas de sensoriamento com sensores em fibra óptica",
 					id_area_tcc: 21,
-					codigo_docente: "claunir.pavan",
+					codigo_docente: "docente73",
 					ativo: true,
 					createdAt: new Date(),
 					updatedAt: new Date(),
@@ -282,7 +282,7 @@ module.exports = {
 					descricao:
 						"Tópicos relacionados a Bancos Relacionais, NoSQL, NewSQL e BDs de Fluxo",
 					id_area_tcc: 22,
-					codigo_docente: "schreiner.geomar",
+					codigo_docente: "docente77",
 					ativo: true,
 					createdAt: new Date(),
 					updatedAt: new Date(),
@@ -292,7 +292,7 @@ module.exports = {
 					descricao:
 						"Abordagem para sincronização de bases distribuidas considerando que algumas bases podem ser utilizadas offline",
 					id_area_tcc: 23,
-					codigo_docente: "schreiner.geomar",
+					codigo_docente: "docente77",
 					ativo: true,
 					createdAt: new Date(),
 					updatedAt: new Date(),
@@ -302,7 +302,7 @@ module.exports = {
 					descricao:
 						"Desenvolvimento de uma linguagem textual para modelagem de BDs no BRModelo; Diferentes estilos de Modelagem no BRModelo WEb",
 					id_area_tcc: 24,
-					codigo_docente: "schreiner.geomar",
+					codigo_docente: "docente77",
 					ativo: true,
 					createdAt: new Date(),
 					updatedAt: new Date(),
@@ -312,7 +312,7 @@ module.exports = {
 					descricao:
 						"Integração de dados críticos e interoperabilidade",
 					id_area_tcc: 25,
-					codigo_docente: "schreiner.geomar",
+					codigo_docente: "docente77",
 					ativo: true,
 					createdAt: new Date(),
 					updatedAt: new Date(),
@@ -322,7 +322,7 @@ module.exports = {
 					descricao:
 						"Aprendizado por reforço e aplicações de IA voltadas para jogos",
 					id_area_tcc: 26,
-					codigo_docente: "felipe.grando",
+					codigo_docente: "docente63",
 					ativo: true,
 					createdAt: new Date(),
 					updatedAt: new Date(),
@@ -332,7 +332,7 @@ module.exports = {
 					descricao:
 						"Aplicações e Estudos de Criptografia Pós-Quântica; Mecanismos híbridos de criptografia",
 					id_area_tcc: 28,
-					codigo_docente: "ricardo.parizotto",
+					codigo_docente: "docente69",
 					ativo: true,
 					createdAt: new Date(),
 					updatedAt: new Date(),
@@ -342,7 +342,7 @@ module.exports = {
 					descricao:
 						"Sequenciadores in-network; Modelos de Consistência: Strong Eventual e CRDTs",
 					id_area_tcc: 29,
-					codigo_docente: "ricardo.parizotto",
+					codigo_docente: "docente69",
 					ativo: true,
 					createdAt: new Date(),
 					updatedAt: new Date(),
@@ -352,7 +352,7 @@ module.exports = {
 					descricao:
 						"Offloading de sistemas para dispositivos de redes (p4, eBPF)",
 					id_area_tcc: 30,
-					codigo_docente: "ricardo.parizotto",
+					codigo_docente: "docente69",
 					ativo: true,
 					createdAt: new Date(),
 					updatedAt: new Date(),

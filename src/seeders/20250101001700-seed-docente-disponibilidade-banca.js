@@ -30,15 +30,15 @@ module.exports = {
 
 		const todasDisponibilidades = [];
 
-		// Gian - Fase 1
-		const datasGian1 = [
+		// Docente 65 - Fase 1
+		const datasDocente65Fase1 = [
 			"2025-12-11",
 			"2025-12-12",
 			"2025-12-13",
 			"2025-12-14",
 			"2025-12-15",
 		];
-		const horasGian1 = [
+		const horasDocente65Fase1 = [
 			"13:30:00",
 			"14:00:00",
 			"14:30:00",
@@ -58,17 +58,17 @@ module.exports = {
 			"21:30:00",
 		];
 		todasDisponibilidades.push(
-			...criarDisponibilidades("gian", 1, datasGian1, horasGian1),
+			...criarDisponibilidades("docente65", 1, datasDocente65Fase1, horasDocente65Fase1),
 		);
 
-		// Gian - Fase 1 - mais datas
-		const datasGian1B = ["2025-12-08", "2025-12-09"];
+		// Docente 65 - Fase 1 - mais datas
+		const datasDocente65Fase1B = ["2025-12-08", "2025-12-09"];
 		todasDisponibilidades.push(
-			...criarDisponibilidades("gian", 1, datasGian1B, horasGian1),
+			...criarDisponibilidades("docente65", 1, datasDocente65Fase1B, horasDocente65Fase1),
 		);
 
-		// Braulio - Fase 2
-		const horariosBraulio = [
+		// Docente 74 - Fase 2
+		const horariosDocente74 = [
 			"13:30:00",
 			"14:00:00",
 			"14:30:00",
@@ -89,17 +89,17 @@ module.exports = {
 		];
 		todasDisponibilidades.push(
 			...criarDisponibilidades(
-				"braulio",
+				"docente74",
 				2,
 				["2025-12-01"],
-				horariosBraulio,
+				horariosDocente74,
 			),
 		);
 
-		// Claunir Pavan - Fase 2
+		// Docente 73 - Fase 2
 		todasDisponibilidades.push(
 			...criarDisponibilidades(
-				"claunir.pavan",
+				"docente73",
 				2,
 				["2025-12-02"],
 				["21:30:00"],
@@ -107,7 +107,7 @@ module.exports = {
 		);
 		todasDisponibilidades.push(
 			...criarDisponibilidades(
-				"claunir.pavan",
+				"docente73",
 				2,
 				["2025-12-01"],
 				["17:00:00", "17:30:00", "18:00:00"],
@@ -115,7 +115,7 @@ module.exports = {
 		);
 		todasDisponibilidades.push(
 			...criarDisponibilidades(
-				"claunir.pavan",
+				"docente73",
 				2,
 				["2025-12-02"],
 				["15:30:00", "16:00:00", "16:30:00", "17:00:00"],
@@ -123,7 +123,7 @@ module.exports = {
 		);
 		todasDisponibilidades.push(
 			...criarDisponibilidades(
-				"claunir.pavan",
+				"docente73",
 				2,
 				["2025-12-12"],
 				["14:30:00", "15:00:00", "16:30:00"],
@@ -131,7 +131,7 @@ module.exports = {
 		);
 		todasDisponibilidades.push(
 			...criarDisponibilidades(
-				"claunir.pavan",
+				"docente73",
 				2,
 				["2025-12-13"],
 				[
@@ -156,9 +156,9 @@ module.exports = {
 			),
 		);
 
-		// Lcaimi - Fase 2
-		const datasLcaimi2 = ["2025-12-03", "2025-12-04"];
-		const horasLcaimi2 = [
+		// Docente 72 - Fase 2
+		const datasDocente72Fase2 = ["2025-12-03", "2025-12-04"];
+		const horasDocente72Fase2 = [
 			"13:30:00",
 			"14:00:00",
 			"14:30:00",
@@ -166,10 +166,10 @@ module.exports = {
 			"15:30:00",
 		];
 		todasDisponibilidades.push(
-			...criarDisponibilidades("lcaimi", 2, datasLcaimi2, horasLcaimi2),
+			...criarDisponibilidades("docente72", 2, datasDocente72Fase2, horasDocente72Fase2),
 		);
 
-		const horasLcaimi2B = [
+		const horasDocente72Fase2B = [
 			"18:00:00",
 			"18:30:00",
 			"19:00:00",
@@ -181,15 +181,15 @@ module.exports = {
 		];
 		todasDisponibilidades.push(
 			...criarDisponibilidades(
-				"lcaimi",
+				"docente72",
 				2,
 				["2025-12-03"],
-				horasLcaimi2B,
+				horasDocente72Fase2B,
 			),
 		);
 		todasDisponibilidades.push(
 			...criarDisponibilidades(
-				"lcaimi",
+				"docente72",
 				2,
 				["2025-12-04"],
 				["19:30:00", "20:00:00", "20:30:00", "21:00:00", "21:30:00"],
@@ -198,7 +198,7 @@ module.exports = {
 
 		todasDisponibilidades.push(
 			...criarDisponibilidades(
-				"lcaimi",
+				"docente72",
 				2,
 				["2025-12-01"],
 				[
@@ -221,7 +221,7 @@ module.exports = {
 		);
 		todasDisponibilidades.push(
 			...criarDisponibilidades(
-				"lcaimi",
+				"docente72",
 				2,
 				["2025-12-02"],
 				[
@@ -241,7 +241,7 @@ module.exports = {
 		);
 		todasDisponibilidades.push(
 			...criarDisponibilidades(
-				"lcaimi",
+				"docente72",
 				2,
 				["2025-12-12"],
 				["15:30:00", "16:00:00", "16:30:00"],
@@ -249,15 +249,15 @@ module.exports = {
 		);
 		todasDisponibilidades.push(
 			...criarDisponibilidades(
-				"lcaimi",
+				"docente72",
 				2,
 				["2025-12-13"],
 				["13:30:00", "14:00:00", "15:00:00", "18:00:00"],
 			),
 		);
 
-		// Braulio - Fase 1
-		const horariosBraulio1 = [
+		// Docente 74 - Fase 1
+		const horariosDocente74Fase1 = [
 			"13:30:00",
 			"14:00:00",
 			"14:30:00",
@@ -278,17 +278,17 @@ module.exports = {
 		];
 		todasDisponibilidades.push(
 			...criarDisponibilidades(
-				"braulio",
+				"docente74",
 				1,
 				["2025-12-08", "2025-12-09"],
-				horariosBraulio1,
+				horariosDocente74Fase1,
 			),
 		);
 
-		// Claunir Pavan - Fase 1
+		// Docente 73 - Fase 1
 		todasDisponibilidades.push(
 			...criarDisponibilidades(
-				"claunir.pavan",
+				"docente73",
 				1,
 				["2025-12-09"],
 				["13:30:00"],
@@ -296,7 +296,7 @@ module.exports = {
 		);
 		todasDisponibilidades.push(
 			...criarDisponibilidades(
-				"claunir.pavan",
+				"docente73",
 				1,
 				["2025-12-08"],
 				["15:00:00"],
@@ -304,14 +304,14 @@ module.exports = {
 		);
 		todasDisponibilidades.push(
 			...criarDisponibilidades(
-				"claunir.pavan",
+				"docente73",
 				1,
 				["2025-12-10"],
 				["15:30:00", "16:00:00"],
 			),
 		);
 
-		const horasClaunir1 = [
+		const horasDocente73Fase1 = [
 			"16:30:00",
 			"17:00:00",
 			"17:30:00",
@@ -326,14 +326,14 @@ module.exports = {
 		];
 		todasDisponibilidades.push(
 			...criarDisponibilidades(
-				"claunir.pavan",
+				"docente73",
 				1,
 				["2025-12-09", "2025-12-10"],
-				horasClaunir1,
+				horasDocente73Fase1,
 			),
 		);
 
-		const horasClaunir1B = [
+		const horasDocente73Fase1B = [
 			"13:30:00",
 			"14:00:00",
 			"14:30:00",
@@ -354,27 +354,27 @@ module.exports = {
 		];
 		todasDisponibilidades.push(
 			...criarDisponibilidades(
-				"claunir.pavan",
+				"docente73",
 				1,
 				["2025-12-11"],
-				horasClaunir1B,
+				horasDocente73Fase1B,
 			),
 		);
 
-		// Lcaimi - Fase 1
+		// Docente 72 - Fase 1
 		todasDisponibilidades.push(
 			...criarDisponibilidades(
-				"lcaimi",
+				"docente72",
 				1,
 				["2025-12-08", "2025-12-10"],
 				["13:30:00"],
 			),
 		);
 		todasDisponibilidades.push(
-			...criarDisponibilidades("lcaimi", 1, ["2025-12-08"], ["16:30:00"]),
+			...criarDisponibilidades("docente72", 1, ["2025-12-08"], ["16:30:00"]),
 		);
 
-		const horasLcaimi1 = [
+		const horasDocente72Fase1 = [
 			"18:30:00",
 			"19:00:00",
 			"19:30:00",
@@ -384,10 +384,10 @@ module.exports = {
 			"21:30:00",
 		];
 		todasDisponibilidades.push(
-			...criarDisponibilidades("lcaimi", 1, ["2025-12-08"], horasLcaimi1),
+			...criarDisponibilidades("docente72", 1, ["2025-12-08"], horasDocente72Fase1),
 		);
 
-		const horasLcaimi1B = [
+		const horasDocente72Fase1B = [
 			"16:00:00",
 			"17:00:00",
 			"17:30:00",
@@ -402,16 +402,16 @@ module.exports = {
 		];
 		todasDisponibilidades.push(
 			...criarDisponibilidades(
-				"lcaimi",
+				"docente72",
 				1,
 				["2025-12-10"],
-				horasLcaimi1B,
+				horasDocente72Fase1B,
 			),
 		);
 
-		// Gian - Fase 2
-		const datasGian2 = ["2025-12-01"];
-		const horasGian2 = [
+		// Docente 65 - Fase 2
+		const datasDocente65Fase2 = ["2025-12-01"];
+		const horasDocente65Fase2 = [
 			"15:00:00",
 			"15:30:00",
 			"16:00:00",
@@ -428,11 +428,11 @@ module.exports = {
 			"21:30:00",
 		];
 		todasDisponibilidades.push(
-			...criarDisponibilidades("gian", 2, datasGian2, horasGian2),
+			...criarDisponibilidades("docente65", 2, datasDocente65Fase2, horasDocente65Fase2),
 		);
 
-		const datasGian2B = ["2025-12-02"];
-		const horasGian2B = [
+		const datasDocente65Fase2B = ["2025-12-02"];
+		const horasDocente65Fase2B = [
 			"13:30:00",
 			"14:00:00",
 			"14:30:00",
@@ -440,11 +440,11 @@ module.exports = {
 			"15:30:00",
 		];
 		todasDisponibilidades.push(
-			...criarDisponibilidades("gian", 2, datasGian2B, horasGian2B),
+			...criarDisponibilidades("docente65", 2, datasDocente65Fase2B, horasDocente65Fase2B),
 		);
 
-		const datasGian2C = ["2025-12-12", "2025-12-13"];
-		const horasGian2C = [
+		const datasDocente65Fase2C = ["2025-12-12", "2025-12-13"];
+		const horasDocente65Fase2C = [
 			"13:30:00",
 			"14:00:00",
 			"14:30:00",
@@ -464,12 +464,12 @@ module.exports = {
 			"21:30:00",
 		];
 		todasDisponibilidades.push(
-			...criarDisponibilidades("gian", 2, datasGian2C, horasGian2C),
+			...criarDisponibilidades("docente65", 2, datasDocente65Fase2C, horasDocente65Fase2C),
 		);
 
-		// Andrei Braga - Fase 2
-		const datasAndrei = ["2025-12-01", "2025-12-02", "2025-12-03"];
-		const horasAndrei = [
+		// Docente 68 - Fase 2
+		const datasDocente68 = ["2025-12-01", "2025-12-02", "2025-12-03"];
+		const horasDocente68 = [
 			"13:30:00",
 			"14:00:00",
 			"14:30:00",
@@ -490,10 +490,10 @@ module.exports = {
 		];
 		todasDisponibilidades.push(
 			...criarDisponibilidades(
-				"andrei.braga",
+				"docente68",
 				2,
-				datasAndrei,
-				horasAndrei,
+				datasDocente68,
+				horasDocente68,
 			),
 		);
 

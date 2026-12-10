@@ -30,9 +30,13 @@ ENV PORT=5001
 # Usuário não-root (mesmo UID/GID usados até aqui, por causa do volume de uploads)
 RUN addgroup -S -g 1001 appgroup && adduser -S -u 1001 appuser -G appgroup
 
-# Os arquivos já entram com o dono certo: nada de chown/chmod recursivo depois
-# (src/public, src/reports, src/config, src/migrations, .sequelizerc e scripts/ são usados em execução)
-COPY --chown=appuser:appgroup . .
+# Os arquivos já entram com o dono certo: nada de chown/chmod recursivo depois.
+# Só o que o dist lê em execução: src/config (carregar-env.js), src/reports (atas e declarações)
+# e src/public (estáticos). Migrations, seeders e scripts/ rodam da máquina do desenvolvedor.
+COPY --chown=appuser:appgroup package.json ./
+COPY --chown=appuser:appgroup src/config ./src/config
+COPY --chown=appuser:appgroup src/reports ./src/reports
+COPY --chown=appuser:appgroup src/public ./src/public
 COPY --from=prod-deps --chown=appuser:appgroup /app/node_modules ./node_modules
 COPY --from=build --chown=appuser:appgroup /app/dist ./dist
 

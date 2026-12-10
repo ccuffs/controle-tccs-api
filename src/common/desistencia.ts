@@ -10,7 +10,7 @@ import { QueryTypes, Sequelize, Transaction } from "sequelize";
 /** `convite.mensagem_feedback` dos convites de banca encerrados pela desistência. */
 export const CONVITE_ENCERRADO_DESISTENCIA = "Convite encerrado: discente desistiu do TCC";
 
-export const MENSAGEM_TCC_DESISTENTE = "TCC marcado como desistente: não é possível alterar convites, banca ou defesa";
+export const MENSAGEM_TCC_DESISTENTE = "TCC marcado como desistente: não é possível alterar convites, banca, defesa, notas ou orientação";
 
 /** Filtro SQL de TCC ativo (não desistente) para o alias informado. */
 export const tccAtivoSql = (alias: string) => `${alias}.desistente_em IS NULL`;

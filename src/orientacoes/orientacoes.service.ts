@@ -1,6 +1,7 @@
 import { HttpException, Injectable } from "@nestjs/common";
 import { InjectConnection } from "@nestjs/sequelize";
 import { Sequelize } from "sequelize";
+import { exigirTccAtivo } from "../common/desistencia";
 import { OrientacaoEntity } from "../database/entities";
 import { AvisosTccService } from "../notificacoes/avisos-tcc.service";
 import { AtualizarOrientacaoDto } from "./dto/atualizar-orientacao.dto";
@@ -20,6 +21,7 @@ export class OrientacoesService {
 	}
 
 	async criarOrientacao(dados: CriarOrientacaoDto): Promise<OrientacaoEntity> {
+		await exigirTccAtivo(this.sequelize, Number(dados.id_tcc));
 		const orientacaoExiste = await this.orientacoesRepository.verificarOrientacaoExiste(
 			dados.codigo_docente,
 			dados.id_tcc,
@@ -54,6 +56,10 @@ export class OrientacoesService {
 	 * Aqui uso `formData.id` (mesma convenção de docentes/cursos/areas-tcc), corrigindo
 	 * o bug e mantendo o resto da lógica de negócio idêntica. */
 	async atualizarOrientacao(dados: AtualizarOrientacaoDto): Promise<void> {
+		const existente = await this.orientacoesRepository.obterOrientacaoPorId(dados.id);
+		if (existente) await exigirTccAtivo(this.sequelize, Number(existente.id_tcc));
+		// Mover a orientação para outro TCC também exige que o destino esteja ativo.
+		if (dados.id_tcc !== undefined) await exigirTccAtivo(this.sequelize, Number(dados.id_tcc));
 		let promovido: { id_tcc: number; codigo_docente: string } | null = null;
 		if (dados.orientador) {
 			const orientacaoAtual = await this.orientacoesRepository.obterOrientacaoPorId(dados.id);

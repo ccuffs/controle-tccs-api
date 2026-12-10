@@ -1,4 +1,5 @@
-import { IsInt, IsOptional, IsString } from "class-validator";
+import { IsInt, IsOptional, IsString, MaxLength } from "class-validator";
+import { LIMITES_TEXTO } from "../../common/limites-texto";
 
 export class CriarTrabalhoConclusaoDto {
 	@IsInt()
@@ -18,13 +19,16 @@ export class CriarTrabalhoConclusaoDto {
 
 	@IsOptional()
 	@IsString()
+	@MaxLength(LIMITES_TEXTO.tema)
 	tema?: string;
 
 	@IsOptional()
 	@IsString()
+	@MaxLength(LIMITES_TEXTO.titulo)
 	titulo?: string;
 
 	@IsOptional()
 	@IsString()
+	@MaxLength(LIMITES_TEXTO.resumo)
 	resumo?: string;
 }

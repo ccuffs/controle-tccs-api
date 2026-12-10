@@ -96,29 +96,33 @@ export class TrabalhoConclusaoService {
 	/**
 	 * Campos que cada papel pode gravar no TCC; os demais são descartados sem erro (o front do
 	 * discente envia o objeto inteiro do TCC). A coordenação/administração grava tudo.
-	 * - docente (orientador/coorientador): conteúdo, etapa, parecer e aprovação; não muda período nem matrícula;
+	 * - docente (orientador/coorientador): conteúdo, etapa e parecer; a aprovação (`aprovado_projeto`,
+	 *   `aprovado_tcc`) só o orientador principal. Não muda período nem matrícula;
 	 * - discente dono: conteúdo, etapa e período (continuar no TCC II / importar o TCC anterior);
 	 *   `aprovado_projeto: true` só se já estiver aprovado ou se tiver TCC I aprovado.
+	 * Docente e discente não gravam em TCC desistente (409); a equipe grava.
 	 */
 	async filtrarCamposPorPapel(
 		id: number,
 		dados: AtualizarTrabalhoConclusaoDto,
 		papel: "equipe" | "docente" | "discente",
+		orientadorPrincipal = false,
 	): Promise<AtualizarTrabalhoConclusaoDto> {
 		if (papel === "equipe") return dados;
 		const conteudo: (keyof AtualizarTrabalhoConclusaoDto)[] = ["tema", "titulo", "resumo", "seminario_andamento", "etapa"];
 		const permitidos =
 			papel === "docente"
-				? [...conteudo, "comentarios_tcc", "aprovado_projeto", "aprovado_tcc"]
+				? [...conteudo, "comentarios_tcc", ...(orientadorPrincipal ? (["aprovado_projeto", "aprovado_tcc"] as const) : [])]
 				: [...conteudo, "ano", "semestre", "id_curso", "fase"];
 		const filtrados = Object.fromEntries(
 			Object.entries(dados).filter(([campo, valor]) => valor !== undefined && permitidos.includes(campo as keyof AtualizarTrabalhoConclusaoDto)),
 		) as AtualizarTrabalhoConclusaoDto;
 
+		const atual = await this.trabalhoConclusaoRepository.obterTrabalhoConclusaoPorId(id);
+		if (!atual) return filtrados; // o update não acha a linha e a rota responde 404
+		if (atual.desistente_em) throw new HttpException({ message: MENSAGEM_TCC_DESISTENTE }, 409);
+
 		if (papel === "discente") {
-			const atual = await this.trabalhoConclusaoRepository.obterTrabalhoConclusaoPorId(id);
-			if (!atual) return filtrados; // o update não acha a linha e a rota responde 404
-			if (atual.desistente_em) throw new HttpException({ message: MENSAGEM_TCC_DESISTENTE }, 409);
 
 			// Mudança de período, curso ou fase (o front reenvia os valores atuais nas demais gravações).
 			const camposPeriodo = ["ano", "semestre", "id_curso", "fase"] as const;

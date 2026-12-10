@@ -127,6 +127,7 @@ export class DefesasService {
 		if (!formData.membro_banca) {
 			throw new HttpException({ message: "É necessário informar um membro da banca" }, 400);
 		}
+		await exigirTccAtivo(this.tccModel.sequelize!, Number(formData.id_tcc));
 
 		const defesaExiste = await this.defesasRepository.verificarDefesaExiste(formData.id_tcc, formData.membro_banca);
 
@@ -142,6 +143,7 @@ export class DefesasService {
 
 	/** Ao lançar uma nota, a aprovação da fase é gravada assim que todos os membros tiverem avaliado. */
 	async atualizarDefesa(idTcc: number, membroBanca: string, formData: AtualizarDefesaDto): Promise<boolean> {
+		await exigirTccAtivo(this.tccModel.sequelize!, idTcc);
 		const fase = formData.fase ?? null;
 		const completasAntes = formData.avaliacao !== undefined ? await this.defesasRepository.fasesComNotasCompletas(idTcc) : null;
 		const atualizou = await this.defesasRepository.atualizarDefesa(idTcc, membroBanca, formData as unknown as Partial<DefesaEntity>, fase);
@@ -153,6 +155,7 @@ export class DefesasService {
 	}
 
 	async registrarAvaliacaoDefesa(idTcc: number, avaliacao: number): Promise<boolean> {
+		await exigirTccAtivo(this.tccModel.sequelize!, idTcc);
 		const completasAntes = await this.defesasRepository.fasesComNotasCompletas(idTcc);
 		const atualizou = await this.defesasRepository.registrarAvaliacaoDefesa(idTcc, avaliacao);
 		if (atualizou) await this.avisarResultado(idTcc, await this.defesasRepository.sincronizarAprovacaoPelasNotas(idTcc), completasAntes);
@@ -206,6 +209,7 @@ export class DefesasService {
 	 * coordenação, a qualquer momento. Avisa orientador e banca (e o discente) como "Local da defesa alterado".
 	 */
 	async alterarLocalDefesa(idTcc: number, fase: number, local: string | null | undefined, discente: boolean): Promise<void> {
+		await exigirTccAtivo(this.tccModel.sequelize!, idTcc);
 		const agendada = (await this.defesasRepository.obterDefesasPorTcc(idTcc)).find((d) => Number(d.fase) === fase && d.data_defesa);
 		if (!agendada?.data_defesa) {
 			throw new HttpException({ message: "Defesa ainda não agendada" }, 404);
@@ -258,6 +262,7 @@ export class DefesasService {
 		if (!dados.id_tcc || dados.fase === undefined || !dados.docente) {
 			throw new HttpException({ message: "Parâmetros obrigatórios ausentes" }, 400);
 		}
+		await exigirTccAtivo(this.tccModel.sequelize!, Number(dados.id_tcc));
 
 		const docenteLogado = await this.docentesRepository.obterDocentePorUsuario(idUsuario);
 

@@ -1,10 +1,7 @@
 node_modules
 dist
 .git
-.env
 *.tsbuildinfo
-*.sql
-*.pdf
 *.http
 uploads
 images
@@ -13,3 +10,22 @@ images
 .cursor
 .claude
 .DS_Store
+
+# Segredos: nenhum .env entra na imagem (no servidor, as variáveis chegam pelo env_file do compose)
+.env
+.env*
+!.env.example
+
+# Dumps, PDFs e source maps
+**/*.sql
+**/*.pdf
+**/*.map
+
+# Scripts de manutenção e banco: rodam da máquina do desenvolvedor, nunca no container
+scripts/
+src/seeders
+src/migrations
+.sequelizerc
+
+# Sobra de um build antigo do front
+src/public/static

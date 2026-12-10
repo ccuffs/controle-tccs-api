@@ -10,7 +10,7 @@ module.exports = {
 					codigo: "1100",
 					nome: "Ciência da Computação",
 					turno: "Vespertino/Noturno",
-					coordenador: "claunir.pavan",
+					coordenador: "docente73",
 					createdAt: new Date(),
 					updatedAt: new Date(),
 				},

@@ -1,4 +1,5 @@
 import {
+	BadRequestException,
 	Body,
 	Controller,
 	Delete,
@@ -52,7 +53,7 @@ const uploadPdfOptions = {
 		if (file.mimetype === "application/pdf") {
 			cb(null, true);
 		} else {
-			cb(new Error("Apenas arquivos PDF são permitidos!"), false);
+			cb(new BadRequestException({ message: "Apenas arquivos PDF são permitidos!" }), false);
 		}
 	},
 	limits: { fileSize: 10 * 1024 * 1024 },

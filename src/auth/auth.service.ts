@@ -3,11 +3,12 @@ import { JwtService } from "@nestjs/jwt";
 import passport from "passport";
 import { definirUsuarioAuditoria } from "../common/auditoria/contexto-auditoria";
 import { UsuarioEntity } from "../database/entities";
+import { ldapHabilitado } from "../ldap/ldap.service";
 import { PermissoesService } from "../permissoes/permissoes.service";
 import { ProvisionamentoUsuarioService } from "../usuarios/provisionamento-usuario.service";
 import { AuthRepository } from "./auth.repository";
 import { LocalStrategy } from "./strategies/local.strategy";
-import { tokenDaVersaoAtual } from "./versao-token";
+import { tokenComValidade, tokenDaVersaoAtual } from "./versao-token";
 
 interface JwtPayload {
 	userId: string;
@@ -46,9 +47,10 @@ export class AuthService implements OnModuleInit {
 	) {}
 
 	onModuleInit(): void {
-		if (!this.isLdapEnabled()) {
+		if (!ldapHabilitado()) {
 			this.logger.warn(
-				"LDAP desabilitado: o login será realizado via usuário e senha local.",
+				"ATENÇÃO: LDAP desabilitado (LDAP_ENABLED=false). O login usa a senha local, " +
+					"que pode ser igual ao ID. Não use assim em produção.",
 			);
 		}
 	}
@@ -68,11 +70,6 @@ export class AuthService implements OnModuleInit {
 
 		// Sem `expiresIn`: o payload já carrega iat/exp calculados manualmente, igual ao legado.
 		return this.jwtService.sign(payload as unknown as Record<string, unknown>);
-	}
-
-	private isLdapEnabled(): boolean {
-		const enabled = process.env.LDAP_ENABLED;
-		return enabled === undefined || enabled === "true" || enabled === "1";
 	}
 
 	private autenticarLdap(userId: string, senha: string): Promise<DadosLoginLdap> {
@@ -105,7 +102,7 @@ export class AuthService implements OnModuleInit {
 	}
 
 	async fazerLogin(userId: string, senha: string | null = null) {
-		const ldapEnabled = this.isLdapEnabled();
+		const ldapEnabled = ldapHabilitado();
 
 		if (ldapEnabled) {
 			if (!senha) {
@@ -145,15 +142,26 @@ export class AuthService implements OnModuleInit {
 		const usuario = await this.localStrategy.validate(userId, senha);
 		definirUsuarioAuditoria(usuario.id as string);
 
-		// Lazy binding para login local também (mesmo comportamento do fluxo LDAP).
+		// Lazy binding para login local também: vincula o docente sem usuário com o mesmo e-mail,
+		// só se ele for o único docente com o e-mail e o usuário ainda não tiver docente (SEG-07).
 		if (usuario.email) {
-			await this.authRepository.vincularDocenteAoUsuario(
-				usuario.email,
-				usuario.id as string,
-			);
+			await this.vincularDocenteNoLoginLocal(usuario.email, usuario.id as string);
 		}
 
 		return this.montarRespostaLogin(usuario);
+	}
+
+	/** Silencioso: um conflito ou falha não bloqueia o login. */
+	private async vincularDocenteNoLoginLocal(email: string, idUsuario: string): Promise<void> {
+		try {
+			const docentes = await this.authRepository.buscarDocentesPorEmail(email);
+			if (docentes.length !== 1 || docentes[0].id_usuario) return;
+			const [docente] = docentes;
+			await this.provisionamento.verificarIdLivre(idUsuario, "docente", docente.codigo);
+			await docente.update({ id_usuario: idUsuario });
+		} catch {
+			// ID já vinculado a outro docente (ConflictException) ou falha de banco: segue sem vincular.
+		}
 	}
 
 	private montarRespostaLogin(usuario: UsuarioEntity) {
@@ -179,11 +187,16 @@ export class AuthService implements OnModuleInit {
 	}
 
 	validarToken(token: string): JwtPayload {
+		let payload: JwtPayload;
 		try {
-			return this.jwtService.verify<JwtPayload>(token, { algorithms: ["HS256"] });
+			payload = this.jwtService.verify<JwtPayload>(token, { algorithms: ["HS256"] });
 		} catch {
 			throw new Error("Token inválido");
 		}
+		if (!tokenComValidade(payload)) {
+			throw new Error("Token inválido");
+		}
+		return payload;
 	}
 
 	/** Assinatura, validade e versão (token não revogado por logout). */
@@ -206,7 +219,7 @@ export class AuthService implements OnModuleInit {
 		}
 
 		const sessao = payload.sessao ?? payload.iat;
-		if (Math.floor(Date.now() / 1000) - sessao > SESSAO_MAXIMA_SEGUNDOS) {
+		if (!Number.isFinite(sessao) || Math.floor(Date.now() / 1000) - sessao > SESSAO_MAXIMA_SEGUNDOS) {
 			throw new Error("Token inválido");
 		}
 

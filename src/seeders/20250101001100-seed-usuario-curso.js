@@ -3,21 +3,21 @@
 module.exports = {
 	async up(queryInterface, Sequelize) {
 		const usuarios = [
-			"gian",
-			"ana",
-			"claunir.pavan",
-			"lcaimi",
-			"andrei",
-			"andrei.braga",
-			"felipe.grando",
-			"samuel.feitosa",
-			"braulio",
-			"duarte",
-			"guilherme.dalbianco",
-			"marco.spohn",
-			"raquel.pegoraro",
-			"schreiner.geomar",
-			"ricardo.parizotto",
+			"docente65",
+			"discente01",
+			"docente73",
+			"docente72",
+			"discente02",
+			"docente68",
+			"docente63",
+			"docente75",
+			"docente74",
+			"docente64",
+			"docente76",
+			"docente67",
+			"docente66",
+			"docente77",
+			"docente69",
 		];
 
 		await queryInterface.bulkInsert(

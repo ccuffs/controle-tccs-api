@@ -11,13 +11,18 @@ const ambiente = process.env.ENV;
 const arquivo = path.join(raiz, ambiente ? `.env.${ambiente}` : ".env");
 
 if (ambiente && !fs.existsSync(arquivo)) {
-	throw new Error(`Arquivo .env.${ambiente} não encontrado em ${raiz} (ENV=${ambiente}).`);
-}
+	// Na imagem Docker (NODE_ENV=production) nenhum .env entra: as variáveis chegam pelo
+	// env_file do docker compose. Ali, a falta do arquivo só gera um aviso.
+	if (process.env.NODE_ENV !== "production") {
+		throw new Error(`Arquivo .env.${ambiente} não encontrado em ${raiz} (ENV=${ambiente}).`);
+	}
+	console.warn(`[env] .env.${ambiente} não encontrado (ENV=${ambiente}): usando só as variáveis do ambiente.`);
+} else {
+	dotenv.config({ path: arquivo });
 
-dotenv.config({ path: arquivo });
-
-if (ambiente) {
-	console.log(`[env] variáveis carregadas de .env.${ambiente}`);
+	if (ambiente) {
+		console.log(`[env] variáveis carregadas de .env.${ambiente}`);
+	}
 }
 
 module.exports = arquivo;

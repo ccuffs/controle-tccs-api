@@ -1,4 +1,5 @@
-import { IsBoolean, IsInt, IsOptional, IsString, ValidateIf } from "class-validator";
+import { IsBoolean, IsInt, IsOptional, IsString, MaxLength, ValidateIf } from "class-validator";
+import { LIMITES_TEXTO } from "../../common/limites-texto";
 
 export class CriarConviteDto {
 	@IsInt()
@@ -13,6 +14,7 @@ export class CriarConviteDto {
 
 	@IsOptional()
 	@IsString()
+	@MaxLength(LIMITES_TEXTO.mensagem_envio)
 	mensagem_envio?: string;
 
 	@IsOptional()
