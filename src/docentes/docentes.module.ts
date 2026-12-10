@@ -1,6 +1,6 @@
 import { Module } from "@nestjs/common";
 import { SequelizeModule } from "@nestjs/sequelize";
-import { BancaCursoEntity, DocenteEntity, OrientadorCursoEntity } from "../database/entities";
+import { BancaCursoEntity, CursoEntity, DocenteEntity, OrientadorCursoEntity } from "../database/entities";
 import { PermissoesModule } from "../permissoes/permissoes.module";
 import { UsuariosModule } from "../usuarios/usuarios.module";
 import { DocentesController } from "./docentes.controller";
@@ -9,7 +9,7 @@ import { DocentesService } from "./docentes.service";
 
 @Module({
 	imports: [
-		SequelizeModule.forFeature([DocenteEntity, OrientadorCursoEntity, BancaCursoEntity]),
+		SequelizeModule.forFeature([DocenteEntity, OrientadorCursoEntity, BancaCursoEntity, CursoEntity]),
 		PermissoesModule,
 		UsuariosModule,
 	],

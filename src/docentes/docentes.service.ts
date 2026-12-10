@@ -1,7 +1,7 @@
 import { HttpException, Injectable } from "@nestjs/common";
 import { InjectConnection, InjectModel } from "@nestjs/sequelize";
 import { Sequelize } from "sequelize";
-import { BancaCursoEntity, DocenteEntity, OrientadorCursoEntity } from "../database/entities";
+import { BancaCursoEntity, CursoEntity, DocenteEntity, OrientadorCursoEntity } from "../database/entities";
 import { Permissoes } from "../permissoes/permissoes.enum";
 import { PermissoesService } from "../permissoes/permissoes.service";
 import {
@@ -28,6 +28,8 @@ export class DocentesService {
 		private readonly orientadorCursoModel: typeof OrientadorCursoEntity,
 		@InjectModel(BancaCursoEntity)
 		private readonly bancaCursoModel: typeof BancaCursoEntity,
+		@InjectModel(CursoEntity)
+		private readonly cursoModel: typeof CursoEntity,
 	) {}
 
 	obterTodosDocentes(): Promise<DocenteEntity[]> {
@@ -83,6 +85,19 @@ export class DocentesService {
 
 	obterDocentePorUsuario(idUsuario: string): Promise<DocenteEntity | null> {
 		return this.docentesRepository.obterDocentePorUsuario(idUsuario);
+	}
+
+	/**
+	 * Cursos do docente como orientador ou banca (os mesmos da agenda completa de defesas): usados
+	 * no link da agenda pública do perfil Orientador.
+	 */
+	async cursosDaAgenda(codigo: string): Promise<{ id: number; nome: string | null; codigo: number | null }[]> {
+		const ids = await this.permissoesService.cursosDoDocente(codigo);
+		if (ids.length === 0) return [];
+		const cursos = await this.cursoModel.findAll({ attributes: ["id", "nome", "codigo"], where: { id: ids }, raw: true });
+		return (cursos as unknown as { id: number; nome: string | null; codigo: number | null }[]).sort((a, b) =>
+			String(a.nome ?? "").localeCompare(String(b.nome ?? ""), "pt", { sensitivity: "base" }),
+		);
 	}
 
 	buscarExternosPorNome(nome: string): Promise<DocenteEntity[]> {

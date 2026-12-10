@@ -108,7 +108,8 @@ export class DocentesController {
 			throw new HttpException({ message: "Docente não encontrado" }, 404);
 		}
 
-		return { docente };
+		const cursosAgenda = await this.docentesService.cursosDaAgenda(docente.codigo);
+		return { docente: { ...docente.toJSON(), cursosAgenda } };
 	}
 
 	@Get("buscar-externo")
