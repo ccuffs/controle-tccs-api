@@ -22,12 +22,24 @@ export function gerarCsv(cabecalho: string[], linhas: ValorCsv[][]): string {
 	return "﻿" + [cabecalho, ...linhas].map((linha) => linha.map(celula).join(";")).join("\r\n") + "\r\n";
 }
 
-/** "2026-12-03" (ou ISO completo) → "03/12/2026". */
+/**
+ * "2026-12-03" (ou ISO completo) → "03/12/2026". Só para datas puras e datas de parede (ex.: a data
+ * da defesa, gravada como UTC): corta o ISO sem converter. Para carimbos (timestamptz), use dataEventoCsv.
+ */
 export function dataCsv(iso: string | Date | null | undefined): string {
 	if (!iso) return "";
 	const texto = iso instanceof Date ? iso.toISOString() : String(iso);
 	const [ano, mes, dia] = texto.slice(0, 10).split("-");
 	return ano && mes && dia ? `${dia}/${mes}/${ano}` : texto;
+}
+
+const FORMATO_DATA_CHAPECO = new Intl.DateTimeFormat("pt-BR", { timeZone: "America/Sao_Paulo" });
+
+/** Carimbo (timestamptz) → "dd/mm/aaaa" no fuso de Chapecó: 22 h de 09/12 continua 09/12. */
+export function dataEventoCsv(valor: string | Date | null | undefined): string {
+	if (!valor) return "";
+	const data = valor instanceof Date ? valor : new Date(valor);
+	return Number.isNaN(data.getTime()) ? "" : FORMATO_DATA_CHAPECO.format(data);
 }
 
 /** Resposta de download (Content-Type e Content-Disposition) com o CSV. */

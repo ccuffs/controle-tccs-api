@@ -24,9 +24,11 @@ function capitalizarPalavra(palavra: string): string {
 			if (!parte) return parte;
 			const idxApostrofe = parte.search(/['’]/);
 			if (idxApostrofe >= 0 && idxApostrofe < parte.length - 1) {
-				const prefixo = parte.slice(0, idxApostrofe + 1).toLowerCase();
+				// Os dois lados do apóstrofo capitalizam: D'Ávila, Sant'Anna, O'Brien (o caractere ' ou ’ é mantido).
+				const prefixo = parte.slice(0, idxApostrofe + 1);
 				const resto = parte.slice(idxApostrofe + 1);
-				return prefixo + resto.charAt(0).toLocaleUpperCase("pt-BR") + resto.slice(1).toLocaleLowerCase("pt-BR");
+				const capitalizar = (t: string) => t.charAt(0).toLocaleUpperCase("pt-BR") + t.slice(1).toLocaleLowerCase("pt-BR");
+				return capitalizar(prefixo) + capitalizar(resto);
 			}
 			return parte.charAt(0).toLocaleUpperCase("pt-BR") + parte.slice(1).toLocaleLowerCase("pt-BR");
 		})

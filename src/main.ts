@@ -1,11 +1,8 @@
 // Precisa ser o primeiro import: módulos como AuthModule leem process.env.JWT_SECRET
 // na própria definição (`JwtModule.register(...)`), avaliada em tempo de import — antes
 // do ConfigModule.forRoot() rodar. Sem isso, `segredoJwt()` não encontra JWT_SECRET e o app não sobe.
-// O arquivo é escolhido pela variável ENV (ver src/config/carregar-env.js). O caminho passa por
-// ../src porque o .js não é copiado para dist/ e src/ e dist/ são pastas irmãs.
-import path from "path";
-// eslint-disable-next-line @typescript-eslint/no-require-imports
-require(path.join(__dirname, "..", "src", "config", "carregar-env.js"));
+// O arquivo é escolhido pela variável ENV (ver src/env.ts).
+import "./env";
 import "reflect-metadata";
 import { BadRequestException, ValidationPipe } from "@nestjs/common";
 import { NestFactory } from "@nestjs/core";

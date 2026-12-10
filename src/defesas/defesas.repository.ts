@@ -11,7 +11,15 @@ import {
 	OrientacaoEntity,
 	TrabalhoConclusaoEntity,
 } from "../database/entities";
-import { HorariosAdjacentes, OfertaHorarios, restaurarHorariosBanca, retirarHorariosBanca } from "../common/horarios-banca";
+import {
+	exigirSemConflitoAgenda,
+	HorariosAdjacentes,
+	lerHorariosRetirados,
+	limparHorariosRetirados,
+	OfertaHorarios,
+	restaurarHorariosBanca,
+	retirarHorariosBanca,
+} from "../common/horarios-banca";
 
 /** Média mínima para aprovação na defesa (mesma regra da ata). */
 const MEDIA_APROVACAO = 6;
@@ -67,6 +75,12 @@ const includeTccECurso = [
 	},
 	{ model: DocenteEntity, as: "membroBanca", attributes: ["codigo", "nome", "email", "siape"] },
 ];
+
+/** Data da defesa do membro e os horários que ela tirou da grade dele (null = defesa antiga). */
+interface HorarioMembro {
+	data: Date | null;
+	retirados: string[] | null;
+}
 
 @Injectable()
 export class DefesasRepository {
@@ -253,7 +267,7 @@ export class DefesasRepository {
 					id_curso: trabalhoConclusao.id_curso,
 					fase: trabalhoConclusao.fase,
 				};
-				await restaurarHorariosBanca(this.sequelize, oferta, membroBanca, defesa.data_defesa, t);
+				await restaurarHorariosBanca(this.sequelize, oferta, membroBanca, defesa.data_defesa, lerHorariosRetirados(defesa.horarios_retirados), t);
 			}
 
 			await t.commit();
@@ -284,6 +298,9 @@ export class DefesasRepository {
 			const [hh, mm, ss] = hora.split(":").map(Number);
 			const dataHora = new Date(Date.UTC(year, month - 1, day, hh, mm, ss || 0));
 
+			// Nenhum dos três pode ter outra banca a menos de 1 h (409, nada gravado).
+			await exigirSemConflitoAgenda(this.sequelize, new Map(docentes.map((d) => [d.codigo, dataHora])), Number(id_tcc), Number(fase), t);
+
 			for (const d of docentes) {
 				await this.defesaModel.create(
 					{ id_tcc, membro_banca: d.codigo, fase, data_defesa: dataHora, orientador: d.orientador, local } as Partial<DefesaEntity>,
@@ -298,24 +315,10 @@ export class DefesasRepository {
 			}
 
 			const { horaAnterior, horaPosterior } = calcularHorarios(hora);
+			const oferta: OfertaHorarios = { ano: tcc.ano, semestre: tcc.semestre, id_curso: tcc.id_curso, fase: tcc.fase };
 
-			const removerParaDocente = async (codigo: string) => {
-				const dadosBase = { ano: tcc.ano, semestre: tcc.semestre, id_curso: tcc.id_curso, fase: tcc.fase, codigo_docente: codigo, data_defesa: data };
-
-				await this.disponibilidadeModel.destroy({ where: { ...dadosBase, hora_defesa: hora }, transaction: t });
-
-				if (horaAnterior) {
-					await this.disponibilidadeModel.destroy({ where: { ...dadosBase, hora_defesa: horaAnterior }, transaction: t });
-				}
-
-				if (horaPosterior) {
-					await this.disponibilidadeModel.destroy({ where: { ...dadosBase, hora_defesa: horaPosterior }, transaction: t });
-				}
-			};
-
-			await removerParaDocente(codigo_orientador);
-			await removerParaDocente(membros_banca[0]);
-			await removerParaDocente(membros_banca[1]);
+			// Tira hora e vizinhos da grade de cada membro e guarda o que saiu na linha dele (só isso volta depois).
+			for (const d of docentes) await retirarHorariosBanca(this.sequelize, oferta, d.codigo, dataHora, t, { idTcc: id_tcc, fase });
 
 			await t.commit();
 			return { sucesso: true, horarioAnteriorRemovido: !!horaAnterior, horarioPosteriorRemovido: !!horaPosterior };
@@ -356,14 +359,19 @@ export class DefesasRepository {
 		});
 	}
 
-	/** Data e hora da defesa de cada membro da banca (orientador incluído), ou null sem data. */
-	private async horariosDaBanca(idTcc: number, fase: number, t: Transaction): Promise<Map<string, Date | null>> {
+	/** Data da defesa de cada membro da banca (orientador incluído), ou null sem data, e os horários que ela tirou dele. */
+	private async horariosDaBanca(idTcc: number, fase: number, t: Transaction): Promise<Map<string, HorarioMembro>> {
 		const linhas = await this.defesaModel.findAll({
 			where: { id_tcc: idTcc, fase },
-			attributes: ["membro_banca", "data_defesa"],
+			attributes: ["membro_banca", "data_defesa", "horarios_retirados"],
 			transaction: t,
 		});
-		return new Map(linhas.map((l) => [l.membro_banca, l.data_defesa ? new Date(l.data_defesa) : null]));
+		return new Map(
+			linhas.map((l) => [
+				l.membro_banca,
+				{ data: l.data_defesa ? new Date(l.data_defesa) : null, retirados: lerHorariosRetirados(l.horarios_retirados) },
+			]),
+		);
 	}
 
 	/**
@@ -374,21 +382,27 @@ export class DefesasRepository {
 	 */
 	private async ajustarDisponibilidade(
 		idTcc: number,
-		antes: Map<string, Date | null>,
-		depois: Map<string, Date | null>,
+		fase: number,
+		antes: Map<string, HorarioMembro>,
+		depois: Map<string, HorarioMembro>,
 		t: Transaction,
 	): Promise<void> {
 		const mesmaData = (a?: Date | null, b?: Date | null) => (a?.getTime() ?? null) === (b?.getTime() ?? null);
-		const liberar = [...antes].filter(([codigo, data]) => data && !mesmaData(data, depois.get(codigo)));
-		const ocupar = [...depois].filter(([codigo, data]) => data && !mesmaData(data, antes.get(codigo)));
+		const liberar = [...antes].filter(([codigo, h]) => h.data && !mesmaData(h.data, depois.get(codigo)?.data));
+		const ocupar = [...depois].filter(([codigo, h]) => h.data && !mesmaData(h.data, antes.get(codigo)?.data));
 		if (liberar.length === 0 && ocupar.length === 0) return;
 
 		// Mesma oferta do agendamento e da exclusão (a do TCC).
 		const tcc = await this.trabalhoConclusaoModel.findOne({ where: { id: idTcc }, attributes: ["ano", "semestre", "id_curso", "fase"], transaction: t });
 		if (!tcc) return;
 		const oferta: OfertaHorarios = { ano: tcc.ano, semestre: tcc.semestre, id_curso: tcc.id_curso, fase: tcc.fase };
-		for (const [codigo, data] of liberar) await restaurarHorariosBanca(this.sequelize, oferta, codigo, data!, t);
-		for (const [codigo, data] of ocupar) await retirarHorariosBanca(this.sequelize, oferta, codigo, data!, t);
+		const chave = { idTcc, fase };
+		for (const [codigo, h] of liberar) {
+			// A lista da data antiga é consumida aqui; se o membro continua na banca, a linha recomeça vazia.
+			if (depois.has(codigo)) await limparHorariosRetirados(this.sequelize, chave, codigo, t);
+			await restaurarHorariosBanca(this.sequelize, oferta, codigo, h.data!, h.retirados, t);
+		}
+		for (const [codigo, h] of ocupar) await retirarHorariosBanca(this.sequelize, oferta, codigo, h.data!, t, chave);
 	}
 
 	async gerenciarBancaDefesa(dados: DadosGerenciarBanca): Promise<{
@@ -510,7 +524,16 @@ export class DefesasRepository {
 				}
 			}
 
-			await this.ajustarDisponibilidade(id_tcc, horariosAntes, await this.horariosDaBanca(id_tcc, Number(fase), t), t);
+			const horariosDepois = await this.horariosDaBanca(id_tcc, Number(fase), t);
+			// Conflito de agenda só para quem passa a ocupar um horário (entrou na banca ou teve a data mudada):
+			// o conflito de quem já estava nesta defesa, no mesmo horário, já existia e não bloqueia.
+			const ocupam = new Map(
+				[...horariosDepois]
+					.filter(([codigo, h]) => h.data && h.data.getTime() !== horariosAntes.get(codigo)?.data?.getTime())
+					.map(([codigo, h]) => [codigo, h.data!]),
+			);
+			await exigirSemConflitoAgenda(this.sequelize, ocupam, Number(id_tcc), Number(fase), t);
+			await this.ajustarDisponibilidade(id_tcc, Number(fase), horariosAntes, horariosDepois, t);
 
 			await t.commit();
 			return {

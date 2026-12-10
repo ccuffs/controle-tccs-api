@@ -36,6 +36,14 @@ export class DefesaEntity extends Model {
 	@Column(DataType.BOOLEAN)
 	declare orientador: boolean;
 
+	/**
+	 * Horários ("HH:MM:SS") que o agendamento tirou da disponibilidade deste membro; só eles voltam
+	 * quando a defesa é cancelada ou muda. NULL = defesa anterior à coluna (devolve só a hora da defesa).
+	 * Mantido por src/common/horarios-banca.ts.
+	 */
+	@Column(DataType.ARRAY(DataType.TIME))
+	declare horarios_retirados: string[] | null;
+
 	/** Login de quem criou a linha (ou "db:<usuário>"); preenchido pelo trigger registrar_autor_alteracao. */
 	@Column({ type: DataType.STRING(100), allowNull: true })
 	declare createdBy: string | null;

@@ -5,7 +5,7 @@ import { AnoSemestreService } from "../ano-semestre/ano-semestre.service";
 import { usuarioAuditoriaAtual } from "../common/auditoria/contexto-auditoria";
 import { CONVITE_ENCERRADO_DESISTENCIA } from "../common/desistencia";
 import { agoraParede } from "../common/prazos-tcc";
-import { restaurarHorariosBanca } from "../common/horarios-banca";
+import { lerHorariosRetirados, restaurarHorariosBanca } from "../common/horarios-banca";
 import { AvisosTccService, SituacaoDefesa } from "../notificacoes/avisos-tcc.service";
 
 interface TccDesistencia {
@@ -26,6 +26,7 @@ interface LinhaDefesa {
 	data_defesa: Date | null;
 	avaliacao: number | string | null;
 	local: string | null;
+	horarios_retirados: unknown;
 }
 
 /** Defesa de uma fase removida pela desistência (para os avisos). */
@@ -90,7 +91,7 @@ export class DesistenciaService {
 			}
 
 			const linhas = await this.sequelize.query<LinhaDefesa>(
-				`SELECT membro_banca, fase, orientador, data_defesa, avaliacao, local
+				`SELECT membro_banca, fase, orientador, data_defesa, avaliacao, local, horarios_retirados
 				   FROM public.defesa WHERE id_tcc = :idTcc`,
 				{ replacements: { idTcc }, type: QueryTypes.SELECT, transaction: t },
 			);
@@ -121,12 +122,13 @@ export class DesistenciaService {
 				});
 
 				if (comData?.data_defesa) {
-					for (const membro of new Set(defesa.map((l) => l.membro_banca))) {
+					for (const linha of defesa) {
 						resultado.horarios_restaurados += await restaurarHorariosBanca(
 							this.sequelize,
 							{ ano: tcc.ano, semestre: tcc.semestre, id_curso: tcc.id_curso, fase: faseDefesa },
-							membro,
+							linha.membro_banca,
 							comData.data_defesa,
+							lerHorariosRetirados(linha.horarios_retirados),
 							t,
 						);
 					}

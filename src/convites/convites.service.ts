@@ -87,13 +87,16 @@ export class ConvitesService {
 		mensagem?: string,
 		idTema?: number | null,
 	): Promise<void> {
+		// Convite já respondido (inclusive encerrado pela coordenação ou pela desistência): não se responde de novo.
+		const existente = await this.convitesRepository.obterConvitePorIdEDocente(id, codigoDocente, fase);
+		if (!existente) throw new HttpException({ message: "Convite não encontrado" }, 404);
+		if (existente.data_feedback) throw new HttpException({ message: "Este convite já foi respondido." }, 409);
 		// TCC desistente: o docente ainda pode recusar, mas não aceitar.
 		if (aceito) await exigirTccAtivo(this.sequelize, id);
 		// Convite de orientação aceito depois que o TCC já tem outro orientador principal: recusa o aceite
 		// (antes virava coorientação sem ninguém perceber). Coorientação é registrada pela coordenação.
 		if (aceito) {
-			const convite = await this.convitesRepository.obterConvitePorIdEDocente(id, codigoDocente, fase);
-			if (convite?.orientacao) {
+			if (existente.orientacao) {
 				const orientadorAtual = await this.orientacoesRepository.obterCodigoOrientador(id);
 				if (orientadorAtual && orientadorAtual !== codigoDocente) {
 					throw new HttpException({ message: "Este TCC já tem orientador" }, 409);
@@ -114,10 +117,10 @@ export class ConvitesService {
 				...(temaEscolhido !== undefined ? { id_tema_tcc: temaEscolhido } : {}),
 			};
 
-			const sucesso = await this.convitesRepository.atualizarConvite(id, codigoDocente, fase, updateData, transaction);
+			const sucesso = await this.convitesRepository.atualizarConvite(id, codigoDocente, fase, updateData, transaction, true);
 
 			if (!sucesso) {
-				throw new HttpException({ message: "Convite não encontrado" }, 404);
+				throw new HttpException({ message: "Este convite já foi respondido." }, 409);
 			}
 
 			const conviteInfo = await this.convitesRepository.obterConvitePorIdEDocente(id, codigoDocente, fase);

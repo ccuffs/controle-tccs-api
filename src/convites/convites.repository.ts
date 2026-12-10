@@ -122,9 +122,11 @@ export class ConvitesRepository {
 		fase: number,
 		dadosConvite: Partial<ConviteEntity>,
 		transaction: Transaction | null = null,
+		somentePendente = false,
 	): Promise<boolean> {
+		// somentePendente: só atualiza convite ainda sem resposta (duas respostas simultâneas: a segunda não grava).
 		const [linhasAfetadas] = await this.conviteModel.update(dadosConvite, {
-			where: { id_tcc: idTcc, codigo_docente: codigoDocente, fase },
+			where: { id_tcc: idTcc, codigo_docente: codigoDocente, fase, ...(somentePendente ? { data_feedback: null } : {}) },
 			transaction: transaction ?? undefined,
 		});
 		return linhasAfetadas > 0;

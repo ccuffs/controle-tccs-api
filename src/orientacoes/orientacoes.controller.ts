@@ -27,7 +27,7 @@ import { FiltrosAcompanhamentoDto } from "./dto/filtros-acompanhamento.dto";
 import { FiltrosOrientacoes } from "./orientacoes.repository";
 import { OrientacoesService } from "./orientacoes.service";
 import { EscopoCurso } from "../common/escopo-curso/escopo-curso";
-import { arquivoCsv, dataCsv } from "../common/csv";
+import { arquivoCsv, dataCsv, dataEventoCsv } from "../common/csv";
 
 /** Porta de src/resources/orientacoes-resource.js + src/services/orientacao-service.js. */
 @Controller("orientacoes")
@@ -74,7 +74,7 @@ export class OrientacoesController {
 				i.etapa_label,
 				i.progresso,
 				i.aprovado,
-				i.desistente ? dataCsv(i.desistente_em) : "",
+				i.desistente ? dataEventoCsv(i.desistente_em) : "",
 				i.orientador?.nome ?? "",
 				i.coorientadores.map((c) => c.nome).join(", "),
 				i.tema,
