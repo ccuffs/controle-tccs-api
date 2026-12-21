@@ -9,17 +9,17 @@ Sistema backend para controle e gestão de TCCs, incluindo gerenciamento de orie
 ## Tecnologias
 
 - Node.js
-- Express.js
+- NestJS
 - PostgreSQL
-- Sequelize ORM
+- Sequelize ORM (migrations e seeders via `sequelize-cli`)
 - Passport JWT (autenticação)
+- LDAP (autenticação institucional, opcional em desenvolvimento)
 - Helmet (segurança)
-- Morgan (logs)
 - Multer (upload de arquivos)
 
 ## Pré-requisitos
 
-- Node.js (versão 14 ou superior)
+- Node.js 20 ou superior (a imagem Docker usa Node 20)
 - PostgreSQL
 - Yarn ou npm
 
@@ -46,7 +46,14 @@ DBPORT=porta_postgres
 DBNAME=nome_banco
 DBUSER=usuario_banco
 DBPASS=sua_senha
-JWT_SECRET=sua_chave_secreta
+# Mínimo de 32 caracteres: a API não inicia com um segredo menor.
+JWT_SECRET=sua_chave_secreta_com_32_caracteres_ou_mais
+# Em desenvolvimento, LDAP_ENABLED=false faz o login usar a senha local (não use em produção).
+# Com LDAP_ENABLED=true, defina também LDAP_URL, LDAP_SEARCH_BASE, LDAP_SEARCH_FILTER,
+# LDAP_BIND_DN e LDAP_BIND_CREDENTIALS.
+LDAP_ENABLED=false
+# Opcional: true liga o log das consultas SQL (padrão: desligado).
+# DB_LOG=true
 # Opcional, atrás de proxy reverso: número de proxies (ex.: 1) ou endereços confiáveis.
 # Faz os limites por IP (agenda pública e tentativas de login) contarem pelo IP do visitante.
 TRUST_PROXY=1
@@ -54,7 +61,25 @@ TRUST_PROXY=1
 # AGENDA_ICS=true
 ```
 
-2. Busque o script SQL para criar a estrutura do banco de dados utilizando a extensão ERD Editor  em database.erd.json e execute no banco de dados.
+   Há um modelo em `.env.example`. Para usar outro arquivo, defina `ENV` (por exemplo, `ENV=homolog npm run dev` carrega `.env.homolog`).
+
+2. Crie um banco PostgreSQL vazio com o nome definido em `DBNAME`. Por exemplo, com Docker:
+
+```bash
+docker run -d --name tccs-pg -e POSTGRES_USER=usuario -e POSTGRES_PASSWORD=senha \
+  -e POSTGRES_DB=tccs -p 5432:5432 postgres:16
+```
+
+3. Crie as tabelas e, opcionalmente, carregue os dados de exemplo:
+
+```bash
+npm run migrate                 # cria/atualiza a estrutura do banco
+npx sequelize-cli db:seed:all   # grupos, permissões, cursos, docentes etc. de exemplo
+```
+
+   Rode o seed uma única vez por banco: o `sequelize-cli` não registra os seeders executados, então repetir o comando causa erros de registro duplicado.
+
+   O diagrama do banco está em `database.erd.json` (extensão ERD Editor, para visualização).
 
 
 ## Execução
@@ -62,24 +87,25 @@ TRUST_PROXY=1
 Para iniciar o servidor:
 
 ```bash
-nodemon src/server.js
+npm run dev     # desenvolvimento, com recarga automática
 ```
 
-O servidor estará disponível em `http://localhost:3010`
+Para produção, use `npm run build` e depois `npm start`.
+
+O servidor estará disponível na porta definida em `SERVERPORT` (por exemplo, `http://localhost:5001`), e as rotas ficam sob o prefixo `/api`.
 
 ## Estrutura do Projeto
 
 ```
 src/
-├── config/          # Configurações de conexão
-├── controllers/     # Controladores das rotas
-├── middleware/      # Middleware de autenticação e autorização
-├── models/          # Modelos Sequelize
-├── repository/      # Camada de acesso a dados
-├── services/        # Lógica de negócio
-├── enums/           # Enumerações e constantes
-├── public/          # Arquivos estáticos
-└── server.js        # Arquivo principal do servidor
+├── main.ts / app.module.ts  # Ponto de entrada e módulo raiz (NestJS)
+├── <módulo>/                # Um módulo por domínio (controller, service, DTOs):
+│                            # auth, docentes, dicentes, orientacoes, defesas, convites, ...
+├── common/                  # Guards, decorators, interceptors, pipes e utilitários
+├── config/                  # Carga do .env e configuração do sequelize-cli
+├── database/                # Conexão e entities do Sequelize
+├── migrations/              # Migrations do banco
+└── seeders/                 # Dados de exemplo
 ```
 
 ## Endpoints Principais

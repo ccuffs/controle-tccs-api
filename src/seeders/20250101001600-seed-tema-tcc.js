@@ -173,7 +173,7 @@ module.exports = {
 				{
 					id: 18,
 					descricao:
-						"Processamento de Linguagem Natural: Sumarização de Textos; Simplificação de textos; Modelos de Linguagem; Detecção de tipos de texto (humor, propaganda, fakenews, etc); Análise de sentimentos; Extração de informações; Detecção de plágio; Análise de discurso; Processamento de fala.",
+						"Processamento de Linguagem Natural: Sumarização e simplificação de textos; Modelos de Linguagem; Detecção de tipos de texto (humor, propaganda, fakenews, etc); Análise de sentimentos; Extração de informações; Detecção de plágio; Processamento de fala.",
 					id_area_tcc: 14,
 					codigo_docente: "docente65",
 					ativo: true,

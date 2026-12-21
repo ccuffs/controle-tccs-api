@@ -68,7 +68,8 @@ module.exports = {
 				...estudantePermissions,
 				...bancaPermissions,
 			],
-			{},
+			// Algumas linhas do grupo 5 já podem ter sido criadas pelas migrations.
+			{ ignoreDuplicates: true },
 		);
 	},
 
