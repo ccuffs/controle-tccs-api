@@ -10,7 +10,7 @@ import {
 	type ConvitePendencia,
 	type DefesaPendencia,
 } from "../common/pendencias-tcc";
-import { agoraParede, hojeIso } from "../common/prazos-tcc";
+import { agoraParede, dataIso, hojeIso } from "../common/prazos-tcc";
 import { PrazosTccService } from "../ofertas-tcc/prazos-tcc.service";
 import { DicenteEntity, DocenteEntity, OrientacaoEntity, TrabalhoConclusaoEntity } from "../database/entities";
 import { DashboardRepository } from "./dashboard.repository";
@@ -175,8 +175,8 @@ export class DashboardService {
 		const periodo = await this.dashboardRepository.buscarPeriodoSemestre(anoAlvo, semestreAlvo);
 		if (!periodo) return { ...base, inicio: null, fim: null, pontos: [] };
 
-		const inicio = String(periodo.inicio).slice(0, 10);
-		const fim = String(periodo.fim).slice(0, 10);
+		const inicio = dataIso(periodo.inicio);
+		const fim = dataIso(periodo.fim);
 
 		const where: Record<string, unknown> = codigo_docente ? { codigo_docente: String(codigo_docente) } : {};
 		const include = [
@@ -208,6 +208,10 @@ export class DashboardService {
 		const primeiro = inicio.slice(0, 7);
 		const ultimo = fim.slice(0, 7);
 		const pontos: { mes: string; orientacao: number; banca: number }[] = [];
+		// Sem datas válidas ("AAAA-MM") o laço abaixo não terminaria: devolve o gráfico vazio.
+		if (!/^\d{4}-\d{2}$/.test(primeiro) || !/^\d{4}-\d{2}$/.test(ultimo)) {
+			return { ...base, inicio, fim, pontos };
+		}
 		let [a, m] = primeiro.split("-").map(Number);
 		for (let mes = primeiro; mes <= ultimo; mes = `${a}-${String(m).padStart(2, "0")}`) {
 			pontos.push({ mes, ...(porMes.get(mes) ?? { orientacao: 0, banca: 0 }) });
