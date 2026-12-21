@@ -1,7 +1,7 @@
 import { HttpException, Injectable } from "@nestjs/common";
 import { AnoSemestreService } from "../ano-semestre/ano-semestre.service";
 import { ForeignKeyConstraintError } from "sequelize";
-import { hojeIso, marcosDaFase } from "../common/prazos-tcc";
+import { dataIso, hojeIso, marcosDaFase } from "../common/prazos-tcc";
 import { OfertaTccEntity, PrazoEtapaTccEntity } from "../database/entities";
 import { CriarOfertaTccDto } from "./dto/criar-oferta-tcc.dto";
 import { PrazoMarcoDto } from "./dto/salvar-prazos.dto";
@@ -75,7 +75,7 @@ export class OfertasTccService {
 			throw new HttpException({ message: `O período ${dados.ano}/${dados.semestre} não está cadastrado.` }, 400);
 		}
 		// Período encerrado não recebe oferta nova (coordenação e administrador).
-		if (String(periodo.fim).slice(0, 10) < hojeIso()) {
+		if (dataIso(periodo.fim) < hojeIso()) {
 			throw new HttpException(
 				{ message: `O período ${dados.ano}/${dados.semestre} já terminou; não é possível abrir oferta.` },
 				400,

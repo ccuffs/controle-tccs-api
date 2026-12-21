@@ -47,6 +47,16 @@ export function hojeIso(agora = new Date()): string {
 }
 
 /**
+ * "AAAA-MM-DD" de uma coluna DATE (ex.: ano_semestre.inicio/fim). O Sequelize devolve um Date
+ * mesmo em consultas `raw`, e `String(date)` vira "Mon Aug 10 2026 …", não "2026-08-10".
+ * As datas são gravadas como meia-noite em UTC, então vale a parte UTC.
+ */
+export function dataIso(valor: unknown): string {
+	if (valor instanceof Date) return Number.isNaN(valor.getTime()) ? "" : valor.toISOString().slice(0, 10);
+	return String(valor ?? "").slice(0, 10);
+}
+
+/**
  * Agora como hora de parede de Chapecó, "AAAA-MM-DDTHH:MM". Os horários de defesa e de
  * disponibilidade são gravados como hora de parede em UTC ("15:00" → 15:00Z): compare o texto
  * `data_defesa.toISOString().slice(0, 16)` (ou `${data}T${hora}`) com este valor.
