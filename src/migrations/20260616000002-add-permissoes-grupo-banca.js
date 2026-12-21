@@ -33,17 +33,13 @@ module.exports = {
 		//  50 – DELETAR_DISPONIBILIDADE_BANCA
 		const bancaPermissoes = [11, 36, 39, 41, 44, 46, 47, 48, 49, 50];
 
-		const rows = bancaPermissoes.map((id_permissao) => ({
-			id_grupo: 5,
-			id_permissao,
-			createdAt: new Date(),
-			updatedAt: new Date(),
-		}));
-
-		await queryInterface.bulkInsert(
-			{ schema: "public", tableName: "grupo_permissao" },
-			rows,
-			{ ignoreDuplicates: true },
+		// Insere só as permissões que já existem: num banco novo elas ainda não foram
+		// semeadas (o seed de grupo_permissao completa o grupo depois).
+		await queryInterface.sequelize.query(
+			`INSERT INTO public.grupo_permissao (id_grupo, id_permissao, "createdAt", "updatedAt")
+			 SELECT 5, p.id, NOW(), NOW() FROM public.permissao p WHERE p.id IN (:ids)
+			 ON CONFLICT (id_grupo, id_permissao) DO NOTHING`,
+			{ replacements: { ids: bancaPermissoes } },
 		);
 	},
 

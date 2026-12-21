@@ -46,7 +46,8 @@ module.exports = {
 					updatedAt: new Date(),
 				},
 			],
-			{},
+			// O grupo 5 já pode existir: a migration add-permissoes-grupo-banca o cria.
+			{ ignoreDuplicates: true },
 		);
 	},
 

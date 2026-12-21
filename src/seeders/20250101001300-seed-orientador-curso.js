@@ -19,7 +19,7 @@ module.exports = {
 		];
 
 		await queryInterface.bulkInsert(
-			"orientador_curso",
+			"orientadores_curso",
 			orientadores.map((codigo) => ({
 				id_curso: 1,
 				codigo_docente: codigo,
@@ -31,6 +31,6 @@ module.exports = {
 	},
 
 	async down(queryInterface, Sequelize) {
-		await queryInterface.bulkDelete("orientador_curso", null, {});
+		await queryInterface.bulkDelete("orientadores_curso", null, {});
 	},
 };
